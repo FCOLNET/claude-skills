@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Gabarit étiquettes réglettes – A4 (70 × 39 mm)</title>
+<style>
+  /* ===== Format physique =====
+     Étiquette : 70 mm × 39 mm
+     Planche   : A4 portrait, 3 colonnes × 7 rangées = 21 étiquettes
+     3 × 70 = 210 mm (pleine largeur) ; 7 × 39 = 273 mm → marges haut/bas de 12 mm */
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #8a8f98; }
+  body { font-family: Arial, "Liberation Sans", FreeSans, Helvetica, sans-serif; color: #222; }
+
+  .sheet {
+    width: 210mm; height: 297mm;
+    padding: 12mm 0;
+    margin: 8mm auto;
+    background: #fff;
+    display: grid;
+    grid-template-columns: repeat(3, 70mm);
+    grid-auto-rows: 39mm;
+    box-shadow: 0 2mm 6mm rgba(0,0,0,.35);
+    page-break-after: always;
+  }
+  .sheet:last-child { page-break-after: auto; }
+
+  .label { position: relative; width: 70mm; height: 39mm; overflow: hidden; }
+  body.guides .label { outline: 0.1mm solid #cfd6e0; }
+
+  .logo { position: absolute; left: 7mm; top: 2.2mm; width: 52mm; height: 7mm; }
+
+  .lib {
+    position: absolute; left: 4mm; top: 10.5mm; width: 38mm;
+    font-size: 10pt; line-height: 1.12; text-transform: uppercase; color: #333;
+    max-height: 2.3em; overflow: hidden;
+  }
+  .old {
+    position: absolute; right: 7mm; top: 10.5mm;
+    font-size: 10pt; color: #333; text-decoration: line-through; text-decoration-thickness: 0.25mm;
+  }
+  .price {
+    position: absolute; right: 6.5mm; top: 14.2mm;
+    font-size: 25pt; font-weight: 700; color: #7b1e14; letter-spacing: -0.2pt; white-space: nowrap;
+  }
+  .cur { position: absolute; right: 3.5mm; top: 25.5mm; font-size: 8pt; font-weight: 700; color: #222; }
+
+  .barcode { position: absolute; left: 5mm; top: 23.2mm; height: 6mm; }
+  .ean  { position: absolute; left: 5mm;  top: 30.6mm; font-size: 6.5pt; font-style: italic; color: #333; letter-spacing: .2pt; }
+  .code { position: absolute; left: 31mm; top: 31mm;   font-size: 6.5pt; color: #333; }
+  .code-lbl { position: absolute; left: 21mm; top: 25.8mm; font-size: 7.5pt; color: #333; }
+  .label.no-ean .code { left: 28mm; }
+
+  .cut { position: absolute; left: 4mm; right: 6mm; bottom: 1.6mm; border-top: 0.3mm dashed #777; }
+
+  .toolbar { text-align: center; padding: 4mm; font-size: 11pt; color: #fff; }
+  .toolbar button { font-size: 11pt; padding: 1.5mm 4mm; margin: 0 1mm; cursor: pointer; }
+
+  @media print {
+    html, body { background: #fff; }
+    .toolbar { display: none; }
+    .sheet { margin: 0; box-shadow: none; }
+    body.guides .label { outline: none; }
+  }
+</style>
+</head>
+<body class="guides">
+
+<div class="toolbar">
+  Gabarit de validation – étiquettes 70 × 39 mm, 21 par planche A4.
+  Imprimer à <b>100 %</b> (taille réelle, sans « ajuster à la page »).
+  <button onclick="window.print()">Imprimer</button>
+  <button onclick="document.body.classList.toggle('guides')">Contours on/off</button>
+</div>
+
+<div id="sheets"></div>
+
+<!-- Logo provisoire : à remplacer par le fichier officiel de l'enseigne (PNG/SVG). -->
+<template id="logo-tpl">
+  <svg class="logo" viewBox="0 0 520 70" preserveAspectRatio="xMinYMid meet">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f29a2e"/><stop offset="1" stop-color="#d3361f"/>
+      </linearGradient>
+    </defs>
+    <g transform="translate(34,36)" fill="#e0483a">
+      <circle cx="0" cy="-15" r="12"/><circle cx="14" cy="-5" r="12"/><circle cx="9" cy="12" r="12"/>
+      <circle cx="-9" cy="12" r="12"/><circle cx="-14" cy="-5" r="12"/>
+      <circle cx="0" cy="0" r="6" fill="#f6c343"/>
+    </g>
+    <text x="64" y="52" font-family="Arial Black, 'Liberation Sans', Arial, sans-serif" font-weight="900"
+          font-style="italic" font-size="46" fill="url(#g)" textLength="440" lengthAdjust="spacingAndGlyphs">NOUMÉA PAS CHER</text>
+  </svg>
+</template>
+
+<script>
+// Données d'exemple reprises de la photo (code interne, EAN, libellé, prix, prix barré éventuel)
+const ITEMS = [
+  { code: "000026", ean: "",              lib: "4 PILES LR03\nALCALINES",      prix: 390 },
+  { code: "000026", ean: "",              lib: "4 PILES LR03\nALCALINES",      prix: 390 },
+  { code: "000036", ean: "",              lib: "FILM ETIRABLE\n1000M",         prix: 5490 },
+  { code: "000036", ean: "",              lib: "FILM ETIRABLE\n1000M",         prix: 5490 },
+  { code: "000158", ean: "8000837015262", lib: "EGOUTTOIR 12\nASS.+PLATEAU",   prix: 1690 },
+  { code: "000158", ean: "8000837015262", lib: "EGOUTTOIR 12\nASS.+PLATEAU",   prix: 1690 },
+  { code: "000174", ean: "8053687881273", lib: "POUBELLE\nPAPIER GRISE",       prix: 450, prixBarre: 590 },
+  { code: "000174", ean: "8053687881273", lib: "POUBELLE\nPAPIER GRISE",       prix: 450, prixBarre: 590 },
+];
+
+const PER_SHEET = 21;
+
+// Prix XPF : pas de décimales, espace insécable fine comme séparateur de milliers
+const fmt = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+// ---------- EAN-13 ----------
+const L = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+const G = ["0100111","0110011","0011011","0100001","0011101","0111001","0000101","0010001","0001001","0010111"];
+const R = ["1110010","1100110","1101100","1000010","1011100","1001110","1010000","1000100","1001000","1110100"];
+const PAR = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+
+function eanCheck(d12) {
+  let s = 0;
+  for (let i = 0; i < 12; i++) s += +d12[i] * (i % 2 ? 3 : 1);
+  return (10 - s % 10) % 10;
+}
+function ean13Svg(ean, moduleMm = 0.27, heightMm = 6) {
+  if (!/^\d{13}$/.test(ean) || eanCheck(ean) !== +ean[12]) return null;
+  const p = PAR[+ean[0]];
+  let bits = "101";
+  for (let i = 1; i <= 6; i++) bits += (p[i-1] === "L" ? L : G)[+ean[i]];
+  bits += "01010";
+  for (let i = 7; i <= 12; i++) bits += R[+ean[i]];
+  bits += "101";
+  let rects = "", x = 0;
+  while (x < bits.length) {
+    if (bits[x] === "1") { let w = 1; while (bits[x+w] === "1") w++; rects += `<rect x="${x}" y="0" width="${w}" height="1"/>`; x += w; }
+    else x++;
+  }
+  return `<svg class="barcode" viewBox="0 0 95 1" preserveAspectRatio="none" shape-rendering="crispEdges"
+    style="width:${(95*moduleMm).toFixed(2)}mm;height:${heightMm}mm">${rects}</svg>`;
+}
+
+// ---------- Rendu ----------
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const logo = document.getElementById("logo-tpl").innerHTML;
+
+function labelHtml(it) {
+  const bc = it.ean ? ean13Svg(it.ean) : null;
+  return `<div class="label${bc ? "" : " no-ean"}">
+    ${logo}
+    <div class="lib">${esc(it.lib).replace(/\n/g, "<br>")}</div>
+    ${it.prixBarre ? `<div class="old">${fmt(it.prixBarre)}</div>` : ""}
+    <div class="price">${fmt(it.prix)}</div>
+    <div class="cur">XPF</div>
+    ${bc ? `${bc}<div class="ean">${it.ean}</div>` : `<div class="code-lbl">Code:</div>`}
+    <div class="code">${esc(it.code)}</div>
+    <div class="cut"></div>
+  </div>`;
+}
+
+function fit(el, minPt) {           // réduit la police si le texte déborde
+  let pt = parseFloat(getComputedStyle(el).fontSize) * 0.75;
+  while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > minPt) {
+    pt -= 0.5; el.style.fontSize = pt + "pt";
+  }
+}
+
+function render(items) {
+  const root = document.getElementById("sheets");
+  root.innerHTML = "";
+  for (let i = 0; i < Math.max(items.length, 1); i += PER_SHEET) {
+    const s = document.createElement("div");
+    s.className = "sheet";
+    s.innerHTML = items.slice(i, i + PER_SHEET).map(labelHtml).join("");
+    root.appendChild(s);
+  }
+  root.querySelectorAll(".lib").forEach(el => fit(el, 7));
+}
+
+render(ITEMS);
+</script>
+</body>
+</html>
