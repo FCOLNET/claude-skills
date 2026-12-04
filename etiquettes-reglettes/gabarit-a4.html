@@ -29,30 +29,30 @@
   .label { position: relative; width: 70mm; height: 39mm; overflow: hidden; }
   body.guides .label { outline: 0.1mm solid #cfd6e0; }
 
-  .logo { position: absolute; left: 7mm; top: 2.2mm; width: 52mm; height: 7mm; }
+  .logo { position: absolute; left: 8.9mm; top: 2.5mm; width: 48.8mm; height: 4.15mm; }
 
   .lib {
-    position: absolute; left: 4mm; top: 10.5mm; width: 38mm;
-    font-size: 10pt; line-height: 1.12; text-transform: uppercase; color: #333;
-    max-height: 2.3em; overflow: hidden;
+    position: absolute; left: 3.4mm; top: 10.3mm; width: 38mm;
+    font-size: 10pt; line-height: 1.2; text-transform: uppercase; color: #333;
+    max-height: 2.45em; overflow: hidden;
   }
   .old {
-    position: absolute; right: 7mm; top: 10.5mm;
-    font-size: 10pt; color: #333; text-decoration: line-through; text-decoration-thickness: 0.25mm;
+    position: absolute; right: 4.5mm; top: 10.9mm;
+    font-size: 11pt; color: #333; text-decoration: line-through; text-decoration-thickness: 0.25mm;
   }
   .price {
-    position: absolute; right: 6.5mm; top: 14.2mm;
-    font-size: 25pt; font-weight: 700; color: #7b1e14; letter-spacing: -0.2pt; white-space: nowrap;
+    position: absolute; right: 4.4mm; top: 16.9mm;
+    font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -0.2pt; white-space: nowrap;
   }
-  .cur { position: absolute; right: 3.5mm; top: 25.5mm; font-size: 8pt; font-weight: 700; color: #222; }
+  .cur { position: absolute; right: 2.8mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
 
-  .barcode { position: absolute; left: 5mm; top: 23.2mm; height: 6mm; }
-  .ean  { position: absolute; left: 5mm;  top: 30.6mm; font-size: 6.5pt; font-style: italic; color: #333; letter-spacing: .2pt; }
-  .code { position: absolute; left: 31mm; top: 31mm;   font-size: 6.5pt; color: #333; }
-  .code-lbl { position: absolute; left: 21mm; top: 25.8mm; font-size: 7.5pt; color: #333; }
-  .label.no-ean .code { left: 28mm; }
+  .barcode { position: absolute; left: 6.1mm; top: 25mm; }
+  .ean  { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
+  .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
+  .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
+  
 
-  .cut { position: absolute; left: 4mm; right: 6mm; bottom: 1.6mm; border-top: 0.3mm dashed #777; }
+  .cut { position: absolute; left: 2.4mm; right: 6.4mm; bottom: 0; border-top: 0.3mm dashed #777; }
 
   .toolbar { text-align: center; padding: 4mm; font-size: 11pt; color: #fff; }
   .toolbar button { font-size: 11pt; padding: 1.5mm 4mm; margin: 0 1mm; cursor: pointer; }
@@ -78,19 +78,19 @@
 
 <!-- Logo provisoire : à remplacer par le fichier officiel de l'enseigne (PNG/SVG). -->
 <template id="logo-tpl">
-  <svg class="logo" viewBox="0 0 520 70" preserveAspectRatio="xMinYMid meet">
+  <svg class="logo" viewBox="0 0 600 51" preserveAspectRatio="xMinYMid meet">
     <defs>
       <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#f29a2e"/><stop offset="1" stop-color="#d3361f"/>
       </linearGradient>
     </defs>
-    <g transform="translate(34,36)" fill="#e0483a">
-      <circle cx="0" cy="-15" r="12"/><circle cx="14" cy="-5" r="12"/><circle cx="9" cy="12" r="12"/>
-      <circle cx="-9" cy="12" r="12"/><circle cx="-14" cy="-5" r="12"/>
-      <circle cx="0" cy="0" r="6" fill="#f6c343"/>
+    <g transform="translate(25,26)" fill="#e0483a">
+      <circle cx="0" cy="-13" r="11"/><circle cx="12.4" cy="-4" r="11"/><circle cx="7.6" cy="10.5" r="11"/>
+      <circle cx="-7.6" cy="10.5" r="11"/><circle cx="-12.4" cy="-4" r="11"/>
+      <circle cx="0" cy="0" r="5" fill="#f6c343"/>
     </g>
-    <text x="64" y="52" font-family="Arial Black, 'Liberation Sans', Arial, sans-serif" font-weight="900"
-          font-style="italic" font-size="46" fill="url(#g)" textLength="440" lengthAdjust="spacingAndGlyphs">NOUMÉA PAS CHER</text>
+    <text x="56" y="44" font-family="Arial Black, 'Liberation Sans', Arial, sans-serif" font-weight="900"
+          font-style="italic" font-size="47" fill="url(#g)" textLength="540" lengthAdjust="spacingAndGlyphs">NOUMÉA PAS CHER</text>
   </svg>
 </template>
 
@@ -123,7 +123,7 @@ function eanCheck(d12) {
   for (let i = 0; i < 12; i++) s += +d12[i] * (i % 2 ? 3 : 1);
   return (10 - s % 10) % 10;
 }
-function ean13Svg(ean, moduleMm = 0.27, heightMm = 6) {
+function ean13Svg(ean, moduleMm = 0.264, heightMm = 5.2) {
   if (!/^\d{13}$/.test(ean) || eanCheck(ean) !== +ean[12]) return null;
   const p = PAR[+ean[0]];
   let bits = "101";
