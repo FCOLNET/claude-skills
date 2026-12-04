@@ -30,11 +30,22 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 ## Données nécessaires par produit
 `code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel).
 
+## Application mobile (`app/`)
+- **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
+  Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :
+  le prix promo s'affiche en gros et le prix de vente est barré. Données stockées sur le téléphone uniquement.
+- **Scanner** : caméra arrière, EAN-13 / EAN-8 / UPC-A. Lecteur natif du navigateur (Android) ou ZXing (iPhone).
+  Bip + vibration ; un produit déjà dans la liste n'est pas ajouté deux fois (bouton « +1 étiquette »).
+- **Saisie à la main** : code-barres, code article (avec ou sans zéros) ou recherche par mots du libellé.
+  Article absent du fichier : fiche libre (libellé, prix, prix barré, EAN, code).
+- **Liste** : quantités, modification, nombre de feuilles A4, aperçu puis impression ; proposition de vider après impression.
+- **Export / import** de la liste en CSV pour imprimer depuis un PC.
+- Fonctionne hors connexion une fois ouverte (service worker) ; la caméra exige une adresse **https**.
+
 ## Points ouverts
 - Fichier officiel du logo (l'actuel est une reproduction approximative).
-- Mode de scan : caméra du téléphone, douchette ou terminal portable.
-- Source des prix : export caisse ou ERP (format, fréquence de mise à jour).
-- Support : application web sur téléphone, utilisable hors connexion ?
+- Format réel du CSV articles superviseur (nom des colonnes, à vérifier avec un vrai fichier).
+- Hébergement https de l'application.
 
 ## Fichiers
 - `gabarit-a4.html` : gabarit de validation, à ouvrir dans un navigateur puis imprimer.

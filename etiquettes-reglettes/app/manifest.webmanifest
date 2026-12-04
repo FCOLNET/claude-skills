@@ -1,0 +1,10 @@
+{
+  "name": "Étiquettes manquantes",
+  "short_name": "Étiquettes",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f2ef",
+  "theme_color": "#c8321f",
+  "lang": "fr",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

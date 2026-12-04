@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c8321f">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Étiquettes manquantes</title>
+<style>
+  :root {
+    --brand: #c8321f; --brand-dark: #7b1e14; --ok: #1f7a3d; --warn: #b26a00; --err: #b3261e;
+    --bg: #f4f2ef; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2dfdb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, "Liberation Sans", sans-serif;
+    background: var(--bg); color: var(--ink); font-size: 16px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, input, select { font: inherit; }
+  .hidden { display: none !important; }
+
+  /* ---------- Structure ---------- */
+  header.app {
+    position: sticky; top: 0; z-index: 10; background: var(--brand); color: #fff;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 10px;
+  }
+  header.app h1 { font-size: 18px; margin: 0; font-weight: 700; flex: 1; }
+  header.app .db { font-size: 12px; opacity: .9; text-align: right; }
+  main { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  nav.tabs {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: #fff; border-top: 1px solid var(--line);
+    display: flex; padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav.tabs button {
+    flex: 1; border: 0; background: none; padding: 10px 4px 12px; color: var(--muted); font-size: 13px; position: relative;
+  }
+  nav.tabs button .ico { display: block; font-size: 22px; line-height: 1.1; }
+  nav.tabs button.active { color: var(--brand); font-weight: 600; }
+  nav.tabs .badge {
+    position: absolute; top: 4px; left: 50%; margin-left: 8px; background: var(--brand); color: #fff;
+    border-radius: 10px; font-size: 11px; padding: 1px 6px; font-weight: 700;
+  }
+
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+
+  .btn {
+    border: 0; border-radius: 10px; padding: 12px 14px; background: var(--brand); color: #fff; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  }
+  .btn.secondary { background: #ece9e5; color: var(--ink); }
+  .btn.ghost { background: none; color: var(--brand); padding: 8px; }
+  .btn.danger { background: #fbe9e7; color: var(--err); }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .5; }
+
+  input[type=text], input[type=number], input[type=search], select {
+    width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 16px;
+  }
+  label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+
+  /* ---------- Scanner ---------- */
+  .scanner { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 4 / 3; margin-bottom: 12px; }
+  .scanner video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .scanner .frame {
+    position: absolute; left: 10%; right: 10%; top: 32%; bottom: 32%;
+    border: 3px solid rgba(255,255,255,.9); border-radius: 10px; box-shadow: 0 0 0 999px rgba(0,0,0,.35);
+  }
+  .scanner .frame::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: #ff3b30; opacity: .8; }
+  .scanner .frame.hit { border-color: #34c759; }
+  .scanner .idle {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; gap: 12px; text-align: center; padding: 16px; background: #222;
+  }
+  .scanner .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
+  .scanner .tools button { background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 20px; padding: 8px 12px; font-size: 14px; }
+
+  .result { border-left: 5px solid var(--ok); }
+  .result.warn { border-left-color: var(--warn); }
+  .result.err { border-left-color: var(--err); }
+  .result .t { font-weight: 700; margin-bottom: 2px; }
+  .result .price { font-weight: 800; color: var(--brand-dark); font-size: 20px; white-space: nowrap; }
+  .result .old { text-decoration: line-through; color: var(--muted); font-size: 14px; margin-right: 6px; }
+
+  .sugg { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .sugg li { padding: 10px 12px; border-top: 1px solid var(--line); background: #fff; display: flex; gap: 8px; align-items: center; }
+  .sugg li:first-child { border-top: 0; }
+  .sugg li .lib { flex: 1; min-width: 0; font-size: 14px; }
+  .sugg li .lib small { display: block; color: var(--muted); font-size: 12px; }
+
+  /* ---------- Liste ---------- */
+  .item { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; padding-top: 0; }
+  .item .info { flex: 1; min-width: 0; }
+  .item .lib { font-weight: 600; font-size: 14px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .item .p { font-weight: 800; color: var(--brand-dark); white-space: nowrap; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #fff3cd; color: #7a5600; margin-left: 4px; }
+  .qty { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; }
+  .qty button { border: 0; background: none; width: 34px; height: 34px; font-size: 18px; color: var(--brand); }
+  .qty span { min-width: 22px; text-align: center; font-weight: 700; }
+  .summary { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); }
+
+  /* ---------- Fenêtre modale ---------- */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+  .modal .sheet-ui {
+    background: #fff; width: 100%; max-width: 640px; border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+    max-height: 92vh; overflow: auto;
+  }
+  .modal h3 { margin: 0 0 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 60;
+    background: #222; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; max-width: 90vw; text-align: center;
+  }
+
+  table.map { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.map td { padding: 4px 0; vertical-align: middle; }
+  table.map td:first-child { width: 40%; color: var(--muted); padding-right: 8px; }
+  .preview-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .preview-tbl th, .preview-tbl td { border-bottom: 1px solid var(--line); padding: 4px; text-align: left; }
+
+  /* ---------- Aperçu et impression ---------- */
+  #previewView { position: fixed; inset: 0; z-index: 40; background: #8a8f98; overflow: auto; }
+  #previewView .bar {
+    position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    background: #2b2b2e; color: #fff; align-items: center;
+  }
+  #previewView .bar .grow { font-size: 14px; }
+  #sheetsWrap { padding: 12px 0; }
+  .sheet-scale { margin: 0 auto 12px; }
+
+  .sheet {
+    width: 210mm; height: 297mm; padding: 12mm 0; background: #fff;
+    display: grid; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 39mm;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: #222;
+    transform-origin: top left;
+  }
+  .label { position: relative; width: 70mm; height: 39mm; overflow: hidden; }
+  .label .logo { position: absolute; left: 8.9mm; top: 2.5mm; width: 48.8mm; height: 4.15mm; }
+  .label .lib {
+    position: absolute; left: 3.4mm; top: 10.3mm; width: 38mm;
+    font-size: 10pt; line-height: 1.2; text-transform: uppercase; color: #333; max-height: 2.45em; overflow: hidden;
+  }
+  .label .old { position: absolute; right: 4.5mm; top: 10.9mm; font-size: 11pt; color: #333; text-decoration: line-through; text-decoration-thickness: .25mm; }
+  .label .price { position: absolute; right: 4.4mm; top: 16.9mm; font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -.2pt; white-space: nowrap; }
+  .label .cur { position: absolute; right: 2.8mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
+  .label .barcode { position: absolute; left: 6.1mm; top: 25mm; }
+  .label .ean { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
+  .label .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
+  .label .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
+  .label .cut { position: absolute; left: 2.4mm; right: 6.4mm; bottom: 0; border-top: .3mm dashed #777; }
+
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    html, body { background: #fff; height: auto; }
+    body > *:not(#previewView) { display: none !important; }
+    #previewView { position: static; background: #fff; overflow: visible; }
+    #previewView .bar { display: none; }
+    #sheetsWrap { padding: 0; }
+    .sheet-scale { width: auto !important; height: auto !important; margin: 0; }
+    .sheet { transform: none !important; break-after: page; }
+    .sheet-scale:last-child .sheet { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app">
+  <svg width="26" height="26" viewBox="-26 -26 52 52" aria-hidden="true"><g fill="#fff">
+    <circle cx="0" cy="-13" r="11"/><circle cx="12.4" cy="-4" r="11"/><circle cx="7.6" cy="10.5" r="11"/>
+    <circle cx="-7.6" cy="10.5" r="11"/><circle cx="-12.4" cy="-4" r="11"/></g><circle r="5" fill="#f6c343"/></svg>
+  <h1>Étiquettes manquantes</h1>
+  <div class="db" id="dbInfo"></div>
+</header>
+
+<main>
+  <!-- ===================== SCANNER ===================== -->
+  <section id="view-scan">
+    <div class="scanner" id="scanner">
+      <video id="video" playsinline muted></video>
+      <div class="frame hidden" id="frame"></div>
+      <div class="tools hidden" id="camTools">
+        <button id="btnTorch" class="hidden">🔦 Lampe</button>
+        <button id="btnStop">✕ Arrêter</button>
+      </div>
+      <div class="idle" id="camIdle">
+        <div style="font-size:40px">📷</div>
+        <div>Visez le code-barres du produit<br><span class="muted" style="color:#bbb">La caméra arrière du téléphone est utilisée</span></div>
+        <button class="btn" id="btnStart">Démarrer le scan</button>
+      </div>
+    </div>
+
+    <div id="lastResult"></div>
+
+    <div class="card">
+      <h2>Saisie à la main</h2>
+      <div class="row">
+        <input type="search" id="manualInput" class="grow" placeholder="Code-barres, code article ou libellé" autocomplete="off" enterkeyhint="search">
+        <button class="btn" id="btnManualGo">OK</button>
+      </div>
+      <ul class="sugg hidden" id="sugg"></ul>
+      <button class="btn ghost" id="btnFreeEntry" style="margin-top:6px">+ Article absent du fichier</button>
+    </div>
+  </section>
+
+  <!-- ===================== LISTE ===================== -->
+  <section id="view-list" class="hidden">
+    <div class="card" id="listCard"></div>
+    <div class="card summary" id="listSummary"></div>
+  </section>
+
+  <!-- ===================== ARTICLES ===================== -->
+  <section id="view-data" class="hidden">
+    <div class="card">
+      <h2>Fichier articles superviseur</h2>
+      <div id="dataStatus" class="muted">Aucun fichier chargé.</div>
+      <label class="btn block" style="margin-top:12px">
+        📄 Charger le fichier CSV
+        <input type="file" id="fileInput" accept=".csv,.txt,text/csv,text/plain" class="hidden">
+      </label>
+      <p class="muted" style="margin-bottom:0">Le fichier reste sur ce téléphone : il n'est envoyé nulle part.
+        Rechargez-le après chaque changement de prix.</p>
+    </div>
+
+    <div class="card hidden" id="mappingCard">
+      <h2>Colonnes du fichier</h2>
+      <p class="muted" style="margin-top:0">Indiquez quelle colonne contient chaque information.
+        Les choix sont mémorisés pour les prochains chargements.</p>
+      <table class="map" id="mapTable"></table>
+      <div id="mapPreview"></div>
+      <button class="btn block" id="btnSaveMapping" style="margin-top:12px">Valider ces colonnes</button>
+    </div>
+
+    <div class="card">
+      <h2>Liste en cours</h2>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn secondary grow" id="btnExport">⬆︎ Exporter la liste</button>
+        <label class="btn secondary grow">⬇︎ Importer une liste
+          <input type="file" id="listImport" accept=".csv,text/csv" class="hidden"></label>
+      </div>
+      <p class="muted" style="margin-bottom:0">Pour imprimer depuis un ordinateur : exportez la liste sur le téléphone,
+        puis importez-la dans cette même page ouverte sur le PC.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-view="scan" class="active"><span class="ico">📷</span>Scanner</button>
+  <button data-view="list"><span class="ico">☰</span>Liste<span class="badge hidden" id="badge">0</span></button>
+  <button data-view="data"><span class="ico">⚙︎</span>Articles</button>
+</nav>
+
+<!-- ===================== APERÇU / IMPRESSION ===================== -->
+<div id="previewView" class="hidden">
+  <div class="bar">
+    <button class="btn secondary" id="btnPreviewBack">← Retour</button>
+    <div class="grow" id="previewInfo"></div>
+    <button class="btn" id="btnPrint">🖨 Imprimer</button>
+  </div>
+  <div id="sheetsWrap"></div>
+</div>
+
+<!-- ===================== FICHE ARTICLE ===================== -->
+<div class="modal hidden" id="editModal">
+  <div class="sheet-ui">
+    <h3 id="editTitle">Article</h3>
+    <div class="muted" id="editHint"></div>
+    <label class="f">Libellé (2 lignes maximum sur l'étiquette)</label>
+    <input type="text" id="fLib" autocomplete="off" style="text-transform:uppercase">
+    <div class="two">
+      <div><label class="f">Prix (XPF)</label><input type="number" id="fPrix" inputmode="numeric" min="0" step="1"></div>
+      <div><label class="f">Prix barré (promo, facultatif)</label><input type="number" id="fOld" inputmode="numeric" min="0" step="1"></div>
+    </div>
+    <div class="two">
+      <div><label class="f">Code-barres EAN</label><input type="text" id="fEan" inputmode="numeric" autocomplete="off"></div>
+      <div><label class="f">Code article</label><input type="text" id="fCode" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <label class="f">Nombre d'étiquettes</label>
+    <input type="number" id="fQty" inputmode="numeric" min="1" step="1" value="1">
+    <div class="row" style="margin-top:16px">
+      <button class="btn secondary grow" id="btnEditCancel">Annuler</button>
+      <button class="btn grow" id="btnEditSave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<!-- Logo provisoire : à remplacer par le fichier officiel de l'enseigne. -->
+<template id="logo-tpl">
+  <svg class="logo" viewBox="0 0 600 51" preserveAspectRatio="xMinYMid meet">
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f29a2e"/><stop offset="1" stop-color="#d3361f"/></linearGradient></defs>
+    <g transform="translate(25,26)" fill="#e0483a">
+      <circle cx="0" cy="-13" r="11"/><circle cx="12.4" cy="-4" r="11"/><circle cx="7.6" cy="10.5" r="11"/>
+      <circle cx="-7.6" cy="10.5" r="11"/><circle cx="-12.4" cy="-4" r="11"/>
+      <circle cx="0" cy="0" r="5" fill="#f6c343"/>
+    </g>
+    <text x="56" y="44" font-family="Arial Black, 'Liberation Sans', Arial, sans-serif" font-weight="900"
+          font-style="italic" font-size="47" fill="url(#lg)" textLength="540" lengthAdjust="spacingAndGlyphs">NOUMÉA PAS CHER</text>
+  </svg>
+</template>
+
+<script src="vendor/zxing-library-0.21.3.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PER_SHEET = 21;
+
+/* =====================================================================
+   Stockage local : IndexedDB pour le fichier articles, localStorage pour la liste
+   ===================================================================== */
+const idb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("etiquettes", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction("kv", mode), st = t.objectStore("kv"), r = fn(st);
+      t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error);
+    });
+  };
+  return { get: k => tx("readonly", s => s.get(k)), set: (k, v) => tx("readwrite", s => s.put(v, k)) };
+})();
+
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+
+/* =====================================================================
+   Outils
+   ===================================================================== */
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const digits = s => String(s ?? "").replace(/\D/g, "");
+const stripZeros = s => s.replace(/^0+(?=\d)/, "");
+const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+function parsePrice(v) {
+  if (v == null) return null;
+  let s = String(v).replace(/[\s  ]/g, "").replace(/XPF|F|CFP/gi, "");
+  if (!s) return null;
+  if (s.includes(",") && s.includes(".")) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(",", ".");
+  const n = parseFloat(s);
+  return isFinite(n) ? Math.round(n) : null;
+}
+
+let toastTimer;
+function toast(msg, ms = 2200) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
+}
+
+let audioCtx;
+function beep(ok = true) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = ok ? 1650 : 330; o.type = "square"; g.gain.value = 0.06;
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + (ok ? 0.09 : 0.25));
+  } catch {}
+  if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]);
+}
+
+/* =====================================================================
+   EAN : contrôle et dessin du code-barres (EAN-13, EAN-8, UPC-A)
+   ===================================================================== */
+const L = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+const G = ["0100111","0110011","0011011","0100001","0011101","0111001","0000101","0010001","0001001","0010111"];
+const R = ["1110010","1100110","1101100","1000010","1011100","1001110","1010000","1000100","1001000","1110100"];
+const PAR = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+
+function checkDigit(body) {          // body = tous les chiffres sauf la clé
+  let s = 0;
+  for (let i = body.length - 1, w = 3; i >= 0; i--, w = 4 - w) s += +body[i] * w;
+  return (10 - s % 10) % 10;
+}
+const validEan = c => /^(\d{8}|\d{12}|\d{13})$/.test(c) && checkDigit(c.slice(0, -1)) === +c.slice(-1);
+const toEan13 = c => (c.length === 12 ? "0" + c : c);
+
+function barcodeSvg(code) {
+  if (!validEan(code)) return null;
+  let bits;
+  if (code.length === 8) {
+    bits = "101";
+    for (let i = 0; i < 4; i++) bits += L[+code[i]];
+    bits += "01010";
+    for (let i = 4; i < 8; i++) bits += R[+code[i]];
+    bits += "101";
+  } else {
+    const c = toEan13(code), p = PAR[+c[0]];
+    bits = "101";
+    for (let i = 1; i <= 6; i++) bits += (p[i - 1] === "L" ? L : G)[+c[i]];
+    bits += "01010";
+    for (let i = 7; i <= 12; i++) bits += R[+c[i]];
+    bits += "101";
+  }
+  let rects = "", x = 0;
+  while (x < bits.length) {
+    if (bits[x] === "1") { let w = 1; while (bits[x + w] === "1") w++; rects += `<rect x="${x}" y="0" width="${w}" height="1"/>`; x += w; }
+    else x++;
+  }
+  const mod = 0.264;
+  return `<svg class="barcode" viewBox="0 0 ${bits.length} 1" preserveAspectRatio="none" shape-rendering="crispEdges"
+    style="width:${(bits.length * mod).toFixed(2)}mm;height:5.2mm">${rects}</svg>`;
+}
+
+/* =====================================================================
+   Lecture du CSV articles
+   ===================================================================== */
+function decodeFile(buf) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, ""); }
+  catch { return new TextDecoder("windows-1252").decode(buf); }
+}
+function detectSep(line) {
+  let best = ";", n = -1;
+  for (const s of [";", "\t", ",", "|"]) { const c = line.split(s).length; if (c > n) { n = c; best = s; } }
+  return best;
+}
+function parseCsv(text) {
+  const firstLine = text.slice(0, text.indexOf("\n") > 0 ? text.indexOf("\n") : text.length);
+  const sep = detectSep(firstLine);
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"' && f === "") q = true;
+    else if (c === sep) { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(f); f = ""; if (row.some(v => v.trim() !== "")) rows.push(row); row = [];
+    } else f += c;
+  }
+  row.push(f); if (row.some(v => v.trim() !== "")) rows.push(row);
+  return { sep, rows };
+}
+
+const FIELDS = [
+  { key: "ean",   label: "Code-barres (EAN)",            req: false, re: /(ean|gencod|gtin|code.?barre|cod.?bar|^cb$|barcode)/i },
+  { key: "code",  label: "Code article",                  req: true,  re: /(^code$|code.?art|ref|article|^plu|^id$|cod.?int|code)/i },
+  { key: "lib",   label: "Libellé",                       req: true,  re: /(lib|desig|d[ée]signation|nom|descr)/i },
+  { key: "lib2",  label: "Libellé ligne 2 (facultatif)",  req: false, re: /(lib.*2|desig.*2|compl)/i },
+  { key: "prix",  label: "Prix de vente",                 req: true,  re: /(prix.?vente|^pv|pvc|prix.?ttc|^prix$|tarif|prix)/i },
+  { key: "promo", label: "Prix promo (facultatif)",       req: false, re: /(promo|soldes?|remise|prix.?pro)/i },
+];
+
+function guessMapping(headers) {
+  const m = {}, used = new Set();
+  // les champs les plus spécifiques d'abord
+  for (const key of ["ean", "lib2", "promo", "lib", "prix", "code"]) {
+    const f = FIELDS.find(x => x.key === key);
+    const i = headers.findIndex((h, idx) => !used.has(idx) && f.re.test(h.trim()));
+    m[key] = i; if (i >= 0) used.add(i);
+  }
+  return m;
+}
+
+function buildArticles(rows, mapping) {
+  const out = [];
+  for (const r of rows) {
+    const g = k => (mapping[k] >= 0 ? (r[mapping[k]] ?? "").trim() : "");
+    const prix = parsePrice(g("prix"));
+    const lib = g("lib");
+    if (!lib && prix == null) continue;
+    let promo = parsePrice(g("promo"));
+    if (!(promo > 0 && prix > 0 && promo < prix)) promo = null;
+    out.push({ ean: digits(g("ean")), code: g("code"), lib, lib2: g("lib2"), prix, promo });
+  }
+  return out;
+}
+
+/* =====================================================================
+   Base articles en mémoire + index
+   ===================================================================== */
+let ARTICLES = [], byEan = new Map(), byCode = new Map();
+function indexArticles() {
+  byEan = new Map(); byCode = new Map();
+  ARTICLES.forEach((a, i) => {
+    if (a.ean) byEan.set(stripZeros(a.ean), i);
+    if (a.code) { byCode.set(a.code.toUpperCase(), i); const d = digits(a.code); if (d) byCode.set("#" + stripZeros(d), i); }
+    a._s = norm(a.lib + " " + a.lib2);
+  });
+}
+function lookup(input) {
+  const s = String(input).trim();
+  const d = digits(s);
+  if (d && d === s) {
+    let i = byEan.get(stripZeros(d));
+    if (i === undefined) i = byCode.get("#" + stripZeros(d));
+    if (i !== undefined) return ARTICLES[i];
+  }
+  const i = byCode.get(s.toUpperCase());
+  return i !== undefined ? ARTICLES[i] : null;
+}
+function search(q, max = 8) {
+  const s = q.trim(); if (!s) return [];
+  const d = digits(s);
+  if (d && d === s) {
+    const z = stripZeros(d), res = [];
+    for (const a of ARTICLES) {
+      if (stripZeros(a.ean).startsWith(z) || stripZeros(digits(a.code)).startsWith(z)) { res.push(a); if (res.length >= max) break; }
+    }
+    return res;
+  }
+  const words = norm(s).split(/\s+/).filter(Boolean), res = [];
+  for (const a of ARTICLES) { if (words.every(w => a._s.includes(w))) { res.push(a); if (res.length >= max) break; } }
+  return res;
+}
+
+async function loadArticles() {
+  const meta = await idb.get("meta");
+  ARTICLES = (await idb.get("articles")) || [];
+  indexArticles();
+  renderDbInfo(meta);
+  return meta;
+}
+function renderDbInfo(meta) {
+  if (!ARTICLES.length || !meta) {
+    $("dbInfo").textContent = "Fichier articles absent";
+    $("dataStatus").innerHTML = "Aucun fichier chargé. Chargez le <b>CSV articles superviseur</b> pour retrouver les prix au scan.";
+    return;
+  }
+  const d = new Date(meta.date);
+  const when = d.toLocaleDateString("fr-FR") + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  $("dbInfo").innerHTML = `${fmt(ARTICLES.length)} articles<br>${d.toLocaleDateString("fr-FR")}`;
+  $("dataStatus").innerHTML = `<b>${esc(meta.name)}</b><br>${fmt(ARTICLES.length)} articles · chargé le ${when}`;
+}
+
+/* ---------- Chargement du fichier et choix des colonnes ---------- */
+let pending = null;   // { name, headers, rows }
+$("fileInput").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const text = decodeFile(await file.arrayBuffer());
+  const { rows } = parseCsv(text);
+  if (rows.length < 2) { toast("Fichier vide ou illisible"); return; }
+  const headers = rows[0].map(h => h.trim());
+  pending = { name: file.name, headers, rows: rows.slice(1) };
+  const saved = LS.get("er_mapping", null);
+  const mapping = saved && saved.sig === headers.join("|") ? saved.map : guessMapping(headers);
+  showMapping(mapping);
+});
+
+function showMapping(mapping) {
+  const opts = i => `<option value="-1">— aucune —</option>` +
+    pending.headers.map((h, idx) => `<option value="${idx}" ${idx === i ? "selected" : ""}>${esc(h || "Colonne " + (idx + 1))}</option>`).join("");
+  $("mapTable").innerHTML = FIELDS.map(f =>
+    `<tr><td>${f.label}${f.req ? " *" : ""}</td><td><select data-k="${f.key}">${opts(mapping[f.key])}</select></td></tr>`).join("");
+  $("mappingCard").classList.remove("hidden");
+  $("mapTable").querySelectorAll("select").forEach(s => s.addEventListener("change", renderMapPreview));
+  renderMapPreview();
+  $("mappingCard").scrollIntoView({ behavior: "smooth" });
+}
+function currentMapping() {
+  const m = {}; $("mapTable").querySelectorAll("select").forEach(s => m[s.dataset.k] = +s.value); return m;
+}
+function renderMapPreview() {
+  const m = currentMapping();
+  const sample = buildArticles(pending.rows.slice(0, 4), m);
+  const missing = FIELDS.filter(f => f.req && m[f.key] < 0).map(f => f.label);
+  $("btnSaveMapping").disabled = missing.length > 0;
+  $("mapPreview").innerHTML = (missing.length ? `<p style="color:var(--err)">À choisir : ${missing.join(", ")}</p>` : "") +
+    `<table class="preview-tbl"><tr><th>Code</th><th>EAN</th><th>Libellé</th><th>Prix</th></tr>` +
+    sample.map(a => `<tr><td>${esc(a.code)}</td><td>${esc(a.ean)}</td><td>${esc(a.lib)} ${esc(a.lib2)}</td>
+      <td>${a.promo ? `<s>${fmt(a.prix)}</s> ${fmt(a.promo)}` : a.prix != null ? fmt(a.prix) : "?"}</td></tr>`).join("") +
+    `</table><p class="muted">${fmt(pending.rows.length)} lignes dans le fichier.</p>`;
+}
+$("btnSaveMapping").addEventListener("click", async () => {
+  const m = currentMapping();
+  ARTICLES = buildArticles(pending.rows, m);
+  const meta = { name: pending.name, date: Date.now(), count: ARTICLES.length };
+  await idb.set("articles", ARTICLES.map(({ _s, ...a }) => a));
+  await idb.set("meta", meta);
+  LS.set("er_mapping", { sig: pending.headers.join("|"), map: m });
+  indexArticles(); renderDbInfo(meta);
+  $("mappingCard").classList.add("hidden"); pending = null;
+  toast(`${fmt(ARTICLES.length)} articles chargés`);
+});
+
+/* =====================================================================
+   Liste des étiquettes à éditer
+   ===================================================================== */
+let LIST = LS.get("er_list", []);
+const saveList = () => { LS.set("er_list", LIST); renderBadge(); };
+const keyOf = a => (a.ean ? "E" + stripZeros(a.ean) : "C" + (a.code || a.lib));
+const labelPrice = a => (a.promo ? { big: a.promo, old: a.prix } : { big: a.prix, old: a.old || null });
+
+function addToList(a, qty = 1, manual = false) {
+  const k = keyOf(a);
+  const ex = LIST.find(x => x.key === k);
+  if (ex) return { item: ex, dup: true };
+  const lp = labelPrice(a);
+  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: k,
+    ean: a.ean || "", code: a.code || "", lib: a.lib2 ? a.lib + "\n" + a.lib2 : (a.lib || ""),
+    prix: lp.big, old: lp.old, qty, manual };
+  LIST.unshift(item); saveList();
+  return { item, dup: false };
+}
+
+function renderBadge() {
+  const n = LIST.reduce((s, x) => s + x.qty, 0);
+  $("badge").textContent = n; $("badge").classList.toggle("hidden", n === 0);
+}
+
+function renderList() {
+  const n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / PER_SHEET);
+  if (!LIST.length) {
+    $("listCard").innerHTML = `<p class="muted" style="margin:0">Aucune étiquette pour l'instant. Scannez les produits sans étiquette en rayon.</p>`;
+    $("listSummary").classList.add("hidden");
+    return;
+  }
+  $("listSummary").classList.remove("hidden");
+  $("listCard").innerHTML = LIST.map(x => `
+    <div class="item" data-id="${x.id}">
+      <div class="info" data-act="edit">
+        <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}</div>
+        <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}</div>
+      </div>
+      <div class="p">${x.old ? `<span class="old" style="text-decoration:line-through;color:var(--muted);font-weight:400;font-size:12px">${fmt(x.old)}</span> ` : ""}${x.prix != null ? fmt(x.prix) : "—"}</div>
+      <div class="qty"><button data-act="minus">−</button><span>${x.qty}</span><button data-act="plus">+</button></div>
+    </div>`).join("");
+  const free = sheets * PER_SHEET - n;
+  $("listSummary").innerHTML = `
+    <div class="row" style="margin-bottom:10px">
+      <div class="grow"><b>${n} étiquette${n > 1 ? "s" : ""}</b> · ${sheets} feuille${sheets > 1 ? "s" : ""} A4
+        <div class="muted">${free ? free + " case" + (free > 1 ? "s" : "") + " libre" + (free > 1 ? "s" : "") + " sur la dernière feuille" : "Feuilles complètes"}</div></div>
+      <button class="btn danger" id="btnClear">Vider</button>
+    </div>
+    <button class="btn block" id="btnPreview">Aperçu et impression</button>`;
+  $("btnClear").onclick = () => { if (confirm("Vider toute la liste ?")) { LIST = []; saveList(); renderList(); } };
+  $("btnPreview").onclick = openPreview;
+}
+
+$("listCard").addEventListener("click", e => {
+  const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
+  const id = e.target.closest(".item").dataset.id, x = LIST.find(i => i.id === id);
+  if (act === "plus") x.qty++;
+  if (act === "minus") { x.qty--; if (x.qty <= 0) LIST = LIST.filter(i => i !== x); }
+  if (act === "edit") return openEdit(x);
+  saveList(); renderList();
+});
+
+/* ---------- Fiche article (ajout libre ou modification) ---------- */
+let editing = null;
+function openEdit(item, preset = {}) {
+  editing = item;
+  $("editTitle").textContent = item ? "Modifier l'étiquette" : "Article absent du fichier";
+  $("editHint").textContent = item ? "" : "L'étiquette sera ajoutée à la liste. Vérifiez le prix en caisse.";
+  $("fLib").value = item ? item.lib.replace("\n", " ") : (preset.lib || "");
+  $("fPrix").value = item ? (item.prix ?? "") : (preset.prix ?? "");
+  $("fOld").value = item ? (item.old ?? "") : "";
+  $("fEan").value = item ? item.ean : (preset.ean || "");
+  $("fCode").value = item ? item.code : (preset.code || "");
+  $("fQty").value = item ? item.qty : 1;
+  $("editModal").classList.remove("hidden");
+  setTimeout(() => (item || preset.ean ? $("fLib") : $("fLib")).focus(), 50);
+}
+$("btnEditCancel").onclick = () => $("editModal").classList.add("hidden");
+$("editModal").addEventListener("click", e => { if (e.target.id === "editModal") $("editModal").classList.add("hidden"); });
+$("btnEditSave").onclick = () => {
+  const lib = $("fLib").value.trim().toUpperCase();
+  const prix = parsePrice($("fPrix").value);
+  let old = parsePrice($("fOld").value); if (!(old > prix)) old = null;
+  const ean = digits($("fEan").value), code = $("fCode").value.trim();
+  const qty = Math.max(1, parseInt($("fQty").value, 10) || 1);
+  if (!lib || prix == null) { toast("Libellé et prix obligatoires"); return; }
+  if (ean && !validEan(ean)) { toast("Code-barres invalide (clé de contrôle)"); return; }
+  if (editing) {
+    Object.assign(editing, { lib, prix, old, ean, code, qty, key: keyOf({ ean, code, lib }) });
+  } else {
+    const r = addToList({ ean, code, lib, prix, old }, qty, true);
+    if (r.dup) { toast("Déjà dans la liste"); }
+  }
+  saveList(); renderList();
+  $("editModal").classList.add("hidden");
+  if (!editing) showResult({ ean, code, lib, prix, promo: null, old }, "added-manual");
+};
+
+/* =====================================================================
+   Résultat d'un scan / d'une saisie
+   ===================================================================== */
+function handleCode(raw, source = "scan") {
+  const code = String(raw).trim();
+  if (!code) return;
+  const a = lookup(code);
+  if (!a) {
+    beep(false);
+    showResult({ ean: digits(code) === code ? code : "", code: digits(code) === code ? "" : code }, "unknown");
+    return;
+  }
+  const r = addToList(a);
+  beep(!r.dup);
+  showResult(a, r.dup ? "dup" : "added", r.item);
+}
+
+function showResult(a, state, item) {
+  const lp = labelPrice(a);
+  const priceHtml = state === "unknown" ? "" :
+    `<div>${lp.old ? `<span class="old">${fmt(lp.old)}</span>` : ""}<span class="price">${lp.big != null ? fmt(lp.big) + " XPF" : "prix ?"}</span></div>`;
+  const cls = { added: "", "added-manual": "", dup: "warn", unknown: "err" }[state];
+  const head = {
+    added: "✓ Ajouté à la liste", "added-manual": "✓ Ajouté (saisie manuelle)",
+    dup: `Déjà dans la liste (${item ? item.qty : 1} étiquette${item && item.qty > 1 ? "s" : ""})`,
+    unknown: "Article introuvable dans le fichier",
+  }[state];
+  $("lastResult").innerHTML = `
+    <div class="card result ${cls}">
+      <div class="muted">${head}</div>
+      <div class="row" style="margin-top:6px">
+        <div class="grow"><div class="t">${esc(state === "unknown" ? (a.ean || a.code) : (a.lib + (a.lib2 ? " " + a.lib2 : "")))}</div>
+          <div class="muted">${state === "unknown" ? "Code lu : " + esc(a.ean || a.code) : (a.ean ? "EAN " + esc(a.ean) : "") + (a.code ? " · code " + esc(a.code) : "")}</div></div>
+        ${priceHtml}
+      </div>
+      ${state === "dup" ? `<button class="btn secondary" id="btnPlusOne" style="margin-top:10px">+1 étiquette</button>` : ""}
+      ${state === "unknown" ? `<button class="btn" id="btnCreate" style="margin-top:10px">Saisir l'étiquette à la main</button>` : ""}
+    </div>`;
+  if (state === "dup") $("btnPlusOne").onclick = () => { item.qty++; saveList(); showResult(a, "dup", item); toast("+1 étiquette"); };
+  if (state === "unknown") $("btnCreate").onclick = () => openEdit(null, { ean: a.ean, code: a.code });
+}
+
+/* ---------- Saisie à la main avec suggestions ---------- */
+const mi = $("manualInput");
+let suggItems = [];
+mi.addEventListener("input", () => {
+  const q = mi.value;
+  suggItems = q.trim().length >= 2 ? search(q) : [];
+  $("sugg").classList.toggle("hidden", !suggItems.length);
+  $("sugg").innerHTML = suggItems.map((a, i) => `
+    <li data-i="${i}"><div class="lib">${esc(a.lib)} ${esc(a.lib2)}<small>${a.ean ? esc(a.ean) : ""}${a.code ? " · " + esc(a.code) : ""}</small></div>
+      <b style="color:var(--brand-dark)">${fmt(labelPrice(a).big ?? 0)}</b></li>`).join("");
+});
+$("sugg").addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const a = suggItems[+li.dataset.i];
+  const r = addToList(a); beep(!r.dup); showResult(a, r.dup ? "dup" : "added", r.item);
+  mi.value = ""; $("sugg").classList.add("hidden");
+});
+function manualGo() {
+  const q = mi.value.trim(); if (!q) return;
+  if (lookup(q)) { handleCode(q, "manual"); mi.value = ""; $("sugg").classList.add("hidden"); }
+  else if (suggItems.length === 1) { $("sugg").querySelector("li").click(); }
+  else if (!suggItems.length) { handleCode(q, "manual"); mi.value = ""; }
+  else toast("Plusieurs articles : choisissez dans la liste");
+  mi.blur();
+}
+$("btnManualGo").onclick = manualGo;
+mi.addEventListener("keydown", e => { if (e.key === "Enter") manualGo(); });
+$("btnFreeEntry").onclick = () => openEdit(null, {});
+
+/* =====================================================================
+   Scanner caméra : BarcodeDetector natif (Android) sinon ZXing (iPhone)
+   ===================================================================== */
+const video = $("video");
+let stream = null, scanning = false, detector = null, zx = null, lastCode = "", lastTime = 0, track = null, torchOn = false;
+const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    toast("Caméra indisponible : la page doit être ouverte en https", 4000); return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (err) {
+    toast("Accès à la caméra refusé. Autorisez-le dans les réglages du navigateur.", 4500); return;
+  }
+  video.srcObject = stream; await video.play();
+  track = stream.getVideoTracks()[0];
+  try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  $("btnTorch").classList.toggle("hidden", !caps.torch);
+
+  if (!detector && !zx) {
+    if ("BarcodeDetector" in window) {
+      try {
+        const f = await BarcodeDetector.getSupportedFormats();
+        if (f.includes("ean_13")) detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"].filter(x => f.includes(x)) });
+      } catch {}
+    }
+    if (!detector && window.ZXing) {
+      const hints = new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      zx = new ZXing.MultiFormatReader(); zx.setHints(hints);
+    }
+  }
+  $("camIdle").classList.add("hidden"); $("frame").classList.remove("hidden"); $("camTools").classList.remove("hidden");
+  scanning = true; scanLoop();
+}
+function stopCamera() {
+  scanning = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; torchOn = false;
+  $("camIdle").classList.remove("hidden"); $("frame").classList.add("hidden"); $("camTools").classList.add("hidden");
+}
+async function scanLoop() {
+  if (!scanning) return;
+  if (video.readyState >= 2 && video.videoWidth) {
+    // zone centrale (bande horizontale) : plus rapide et évite les codes voisins
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const cw = Math.round(vw * 0.8), ch = Math.round(vh * 0.45);
+    canvas.width = cw; canvas.height = ch;
+    ctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, cw, ch);
+    let code = null;
+    try {
+      if (detector) {
+        const r = await detector.detect(canvas);
+        if (r.length) code = r[0].rawValue;
+      } else if (zx) {
+        const src = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
+        const res = zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src)));
+        code = res.getText();
+      }
+    } catch { /* rien trouvé sur cette image */ }
+    if (code) onDetected(digits(code));
+  }
+  setTimeout(() => requestAnimationFrame(scanLoop), 120);
+}
+function onDetected(code) {
+  if (!validEan(code)) return;
+  const now = Date.now();
+  if (code === lastCode && now - lastTime < 2500) { lastTime = now; return; }  // même produit encore visé
+  lastCode = code; lastTime = now;
+  $("frame").classList.add("hit"); setTimeout(() => $("frame").classList.remove("hit"), 400);
+  handleCode(code);
+}
+$("btnStart").onclick = startCamera;
+$("btnStop").onclick = stopCamera;
+$("btnTorch").onclick = async () => {
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch { toast("Lampe non disponible"); }
+};
+document.addEventListener("visibilitychange", () => { if (document.hidden && scanning) stopCamera(); });
+
+/* =====================================================================
+   Planches A4 : aperçu et impression
+   ===================================================================== */
+const logoSvg = document.getElementById("logo-tpl").innerHTML;
+function labelHtml(it) {
+  const bc = it.ean ? barcodeSvg(it.ean) : null;
+  return `<div class="label">
+    ${logoSvg}
+    <div class="lib">${esc(it.lib).replace(/\n/g, "<br>")}</div>
+    ${it.old ? `<div class="old">${fmt(it.old)}</div>` : ""}
+    <div class="price">${it.prix != null ? fmt(it.prix) : ""}</div>
+    <div class="cur">XPF</div>
+    ${bc ? `${bc}<div class="ean">${esc(toEan13(it.ean))}</div>` : `<div class="code-lbl">Code:</div>`}
+    <div class="code">${esc(it.code)}</div>
+    <div class="cut"></div>
+  </div>`;
+}
+function fit(el, minPt) {
+  let pt = parseFloat(getComputedStyle(el).fontSize) * 0.75;
+  while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > minPt) { pt -= 0.5; el.style.fontSize = pt + "pt"; }
+}
+function fitPrice(el) {        // prix très long : on réduit pour ne pas mordre sur le libellé
+  const maxW = 40 * 3.7795;    // 40 mm en px
+  let pt = 25.5;
+  while (el.getBoundingClientRect().width / currentScale > maxW && pt > 14) { pt -= 1; el.style.fontSize = pt + "pt"; }
+}
+let currentScale = 1;
+function openPreview() {
+  const labels = LIST.slice().reverse().flatMap(x => Array(x.qty).fill(x));   // ordre de scan
+  const wrap = $("sheetsWrap"); wrap.innerHTML = "";
+  const pxPerMm = 3.7795, sheetW = 210 * pxPerMm, sheetH = 297 * pxPerMm;
+  currentScale = Math.min(1, (window.innerWidth - 16) / sheetW);
+  for (let i = 0; i < labels.length; i += PER_SHEET) {
+    const sc = document.createElement("div");
+    sc.className = "sheet-scale";
+    sc.style.width = sheetW * currentScale + "px"; sc.style.height = sheetH * currentScale + "px";
+    sc.innerHTML = `<div class="sheet" style="transform:scale(${currentScale})">${labels.slice(i, i + PER_SHEET).map(labelHtml).join("")}</div>`;
+    wrap.appendChild(sc);
+  }
+  $("previewView").classList.remove("hidden");
+  wrap.querySelectorAll(".lib").forEach(el => fit(el, 7));
+  wrap.querySelectorAll(".price").forEach(fitPrice);
+  const n = labels.length, s = Math.ceil(n / PER_SHEET);
+  $("previewInfo").innerHTML = `${n} étiquette${n > 1 ? "s" : ""}<br>${s} feuille${s > 1 ? "s" : ""}`;
+  if (scanning) stopCamera();
+}
+$("btnPreviewBack").onclick = () => $("previewView").classList.add("hidden");
+$("btnPrint").onclick = () => window.print();
+window.addEventListener("afterprint", () => {
+  if ($("previewView").classList.contains("hidden") || !LIST.length) return;
+  setTimeout(() => {
+    if (confirm("Impression terminée ?\nVider la liste pour la prochaine tournée ?")) {
+      LIST = []; saveList(); renderList(); $("previewView").classList.add("hidden");
+    }
+  }, 300);
+});
+
+/* =====================================================================
+   Export / import de la liste (passage téléphone → PC)
+   ===================================================================== */
+$("btnExport").onclick = async () => {
+  if (!LIST.length) { toast("La liste est vide"); return; }
+  const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite"].join(";")]
+    .concat(LIST.map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty].join(";")));
+  const name = "etiquettes-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv";
+  const file = new File(["﻿" + lines.join("\r\n")], name, { type: "text/csv" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "Étiquettes manquantes" }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$("listImport").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const { rows } = parseCsv(decodeFile(await file.arrayBuffer()));
+  const h = rows[0].map(x => x.trim().toLowerCase()), col = k => h.indexOf(k);
+  if (col("libelle") < 0 || col("prix") < 0) { toast("Ce fichier n'est pas une liste exportée par l'outil"); return; }
+  let n = 0;
+  for (const r of rows.slice(1)) {
+    const lib = r[col("libelle")] || ""; const prix = parsePrice(r[col("prix")]);
+    if (!lib) continue;
+    const a = { ean: digits(r[col("ean")]), code: (r[col("code")] || "").trim(), lib, prix, old: parsePrice(r[col("prix_barre")]) };
+    const res = addToList(a, Math.max(1, parseInt(r[col("quantite")], 10) || 1));
+    if (!res.dup) n++;
+  }
+  renderList(); toast(`${n} article${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}`);
+});
+
+/* =====================================================================
+   Navigation
+   ===================================================================== */
+function showView(v) {
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  ["scan", "list", "data"].forEach(x => $("view-" + x).classList.toggle("hidden", x !== v));
+  if (v !== "scan" && scanning) stopCamera();
+  if (v === "list") renderList();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showView(b.dataset.view));
+
+(async () => {
+  renderBadge();
+  const meta = await loadArticles();
+  if (!meta) showView("data");
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
