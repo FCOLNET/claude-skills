@@ -57,6 +57,7 @@
   .btn.ghost { background: none; color: var(--brand); padding: 8px; }
   .btn.danger { background: #fbe9e7; color: var(--err); }
   .btn.block { width: 100%; }
+  .btn.big { padding: 18px 14px; font-size: 18px; }
   .btn:disabled { opacity: .5; }
 
   input[type=text], input[type=number], input[type=search], select {
@@ -183,17 +184,18 @@
 <main>
   <!-- ===================== SCANNER ===================== -->
   <section id="view-scan">
-    <div class="scanner" id="scanner">
+    <div class="card scanpanel" id="scanPanel">
+      <label class="btn block big" for="photoInput">📷 Scanner un code-barres</label>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
+      <p class="muted" style="margin:10px 0 0">Prenez le code-barres en photo, de près, bien à plat et sans reflet.</p>
+      <button class="btn secondary block hidden" id="btnLive" style="margin-top:10px">Visée en continu</button>
+    </div>
+    <div class="scanner hidden" id="scanner">
       <video id="video" playsinline muted></video>
-      <div class="frame hidden" id="frame"></div>
-      <div class="tools hidden" id="camTools">
+      <div class="frame" id="frame"></div>
+      <div class="tools" id="camTools">
         <button id="btnTorch" class="hidden">🔦 Lampe</button>
         <button id="btnStop">✕ Arrêter</button>
-      </div>
-      <div class="idle" id="camIdle">
-        <div style="font-size:40px">📷</div>
-        <div>Visez le code-barres du produit<br><span class="muted" style="color:#bbb">La caméra arrière du téléphone est utilisée</span></div>
-        <button class="btn" id="btnStart">Démarrer le scan</button>
       </div>
     </div>
 
@@ -262,7 +264,8 @@
   <div class="bar">
     <button class="btn secondary" id="btnPreviewBack">← Retour</button>
     <div class="grow" id="previewInfo"></div>
-    <button class="btn" id="btnPrint">🖨 Imprimer</button>
+    <button class="btn secondary hidden" id="btnPrint">🖨 Imprimer</button>
+    <button class="btn" id="btnPdf">⬇︎ PDF</button>
   </div>
   <div id="sheetsWrap"></div>
 </div>
@@ -291,6 +294,16 @@
   </div>
 </div>
 
+<div class="modal hidden" id="askModal">
+  <div class="sheet-ui">
+    <p id="askMsg" style="white-space:pre-line;font-size:17px;margin:4px 0 16px"></p>
+    <div class="row">
+      <button class="btn secondary grow" id="askNo">Annuler</button>
+      <button class="btn grow" id="askYes">OK</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast hidden" id="toast"></div>
 
 <!-- Logo provisoire : à remplacer par le fichier officiel de l'enseigne. -->
@@ -309,6 +322,7 @@
 </template>
 
 <script src="vendor/zxing-library-0.21.3.min.js"></script>
+<script src="vendor/jspdf-2.5.2.umd.min.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -336,7 +350,7 @@ const idb = (() => {
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
 /* =====================================================================
@@ -539,8 +553,10 @@ function search(q, max = 8) {
 }
 
 async function loadArticles() {
-  const meta = await idb.get("meta");
-  ARTICLES = (await idb.get("articles")) || [];
+  let meta = null;
+  try { meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || []; }
+  catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
+  if (!ARTICLES.length) meta = null;
   indexArticles();
   renderDbInfo(meta);
   return meta;
@@ -600,8 +616,8 @@ $("btnSaveMapping").addEventListener("click", async () => {
   const m = currentMapping();
   ARTICLES = buildArticles(pending.rows, m);
   const meta = { name: pending.name, date: Date.now(), count: ARTICLES.length };
-  await idb.set("articles", ARTICLES.map(({ _s, ...a }) => a));
-  await idb.set("meta", meta);
+  try { await idb.set("articles", ARTICLES.map(({ _s, ...a }) => a)); await idb.set("meta", meta); }
+  catch { toast("Fichier chargé pour cette session seulement (stockage indisponible)", 4000); }
   LS.set("er_mapping", { sig: pending.headers.join("|"), map: m });
   indexArticles(); renderDbInfo(meta);
   $("mappingCard").classList.add("hidden"); pending = null;
@@ -658,7 +674,7 @@ function renderList() {
       <button class="btn danger" id="btnClear">Vider</button>
     </div>
     <button class="btn block" id="btnPreview">Aperçu et impression</button>`;
-  $("btnClear").onclick = () => { if (confirm("Vider toute la liste ?")) { LIST = []; saveList(); renderList(); } };
+  $("btnClear").onclick = async () => { if (await ask("Vider toute la liste ?", "Vider")) { LIST = []; saveList(); renderList(); } };
   $("btnPreview").onclick = openPreview;
 }
 
@@ -793,50 +809,149 @@ mi.addEventListener("keydown", e => { if (e.key === "Enter") manualGo(); });
 $("btnFreeEntry").onclick = () => openEdit(null, {});
 
 /* =====================================================================
-   Scanner caméra : BarcodeDetector natif (Android) sinon ZXing (iPhone)
+   Environnement : artefact Claude (page encadrée) ou page hébergée
    ===================================================================== */
-const video = $("video");
-let stream = null, scanning = false, detector = null, zx = null, lastCode = "", lastTime = 0, track = null, torchOn = false;
-const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+let DL = null;   // capacité « downloads » de l'artefact
+try { if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { DL = d; }).catch(() => {}); } catch {}
 
-async function startCamera() {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    toast("Caméra indisponible : la page doit être ouverte en https", 4000); return;
+async function saveFile(name, blob) {
+  if (DL) {
+    try { await DL.save({ filename: name, data: blob }); return true; }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") return false;
+      if (code === "host_unavailable") toast("Cette application ne peut pas enregistrer de fichier : ouvrez la page dans un navigateur", 5000);
+      else if (code === "rate_limited") toast("Patientez quelques secondes puis réessayez", 3500);
+      else toast("Téléchargement impossible ici", 3500);
+      return false;
+    }
   }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-  } catch (err) {
-    toast("Accès à la caméra refusé. Autorisez-le dans les réglages du navigateur.", 4500); return;
-  }
-  video.srcObject = stream; await video.play();
-  track = stream.getVideoTracks()[0];
-  try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
-  const caps = track.getCapabilities ? track.getCapabilities() : {};
-  $("btnTorch").classList.toggle("hidden", !caps.torch);
+  if (FRAMED) { toast("Téléchargement pas encore prêt : réessayez dans quelques secondes", 3500); return false; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
+}
+function stamp() {             // date locale pour les noms de fichiers
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}`;
+}
 
-  if (!detector && !zx) {
+/* ---------- Boîte de confirmation (confirm() est bloqué dans un artefact) ---------- */
+function ask(msg, yes = "OK", no = "Annuler") {
+  return new Promise(res => {
+    $("askMsg").textContent = msg; $("askYes").textContent = yes; $("askNo").textContent = no;
+    $("askModal").classList.remove("hidden");
+    const done = v => { $("askModal").classList.add("hidden"); $("askYes").onclick = $("askNo").onclick = null; res(v); };
+    $("askYes").onclick = () => done(true); $("askNo").onclick = () => done(false);
+  });
+}
+
+/* =====================================================================
+   Lecture des codes-barres : BarcodeDetector natif (Android) sinon ZXing (iPhone)
+   ===================================================================== */
+let detector = null, zx = null, decoderReady = null;
+function initDecoder() {
+  return decoderReady || (decoderReady = (async () => {
     if ("BarcodeDetector" in window) {
       try {
         const f = await BarcodeDetector.getSupportedFormats();
         if (f.includes("ean_13")) detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"].filter(x => f.includes(x)) });
       } catch {}
     }
-    if (!detector && window.ZXing) {
+    if (window.ZXing) {
       const hints = new Map();
       hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A]);
       hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       zx = new ZXing.MultiFormatReader(); zx.setHints(hints);
     }
+  })());
+}
+async function decodeCanvas(cv, native = true) {
+  if (native && detector) {
+    try { const r = await detector.detect(cv); if (r.length) return digits(r[0].rawValue); } catch {}
   }
-  $("camIdle").classList.add("hidden"); $("frame").classList.remove("hidden"); $("camTools").classList.remove("hidden");
+  if (zx) {
+    try {
+      const res = zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));
+      return digits(res.getText());
+    } catch {} finally { try { zx.reset(); } catch {} }
+  }
+  return null;
+}
+
+/* ---------- Scan par photo (fonctionne partout, y compris dans l'artefact) ---------- */
+async function decodePhoto(file) {
+  await initDecoder();
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const W = img.naturalWidth, H = img.naturalHeight;
+    // plusieurs essais : image entière à deux tailles, puis bandes centrales (zoom sur le code)
+    const tries = [
+      { x: 0, y: 0, w: 1, h: 1, max: 1400 },
+      { x: 0.1, y: 0.25, w: 0.8, h: 0.5, max: 1400 },
+      { x: 0, y: 0, w: 1, h: 1, max: 2200 },
+      { x: 0.2, y: 0.35, w: 0.6, h: 0.3, max: 1200 },
+      { x: 0, y: 0, w: 1, h: 1, max: 900 },
+    ];
+    const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+    for (let i = 0; i < tries.length; i++) {
+      const t = tries[i], sw = W * t.w, sh = H * t.h, k = Math.min(1, t.max / Math.max(sw, sh));
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      cx.drawImage(img, W * t.x, H * t.y, sw, sh, 0, 0, cv.width, cv.height);
+      const code = await decodeCanvas(cv, i === 0);
+      if (code && validEan(code)) return code;
+    }
+    return null;
+  } catch { return null; }
+  finally { URL.revokeObjectURL(url); }
+}
+$("photoInput").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  $("lastResult").innerHTML = `<div class="card result"><div class="muted">Lecture du code-barres…</div></div>`;
+  const code = await decodePhoto(file);
+  if (code) { handleCode(code); return; }
+  beep(false);
+  $("lastResult").innerHTML = `
+    <div class="card result err">
+      <div class="t">Code-barres non lu</div>
+      <div class="muted" style="margin-top:4px">Reprenez la photo de plus près, code-barres bien à plat et sans reflet,
+        ou tapez les chiffres sous le code-barres ci-dessous.</div>
+      <label class="btn" for="photoInput" style="margin-top:10px">📷 Reprendre la photo</label>
+    </div>`;
+});
+
+/* ---------- Visée en continu (seulement hors artefact, en https) ---------- */
+const video = $("video");
+let stream = null, scanning = false, lastCode = "", lastTime = 0, track = null, torchOn = false;
+const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+const LIVE_OK = !FRAMED && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
+$("btnLive").classList.toggle("hidden", !LIVE_OK);
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (err) {
+    toast("Accès à la caméra refusé : utilisez le scan par photo", 4500); return;
+  }
+  await initDecoder();
+  video.srcObject = stream; await video.play();
+  track = stream.getVideoTracks()[0];
+  try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  $("btnTorch").classList.toggle("hidden", !caps.torch);
+  $("scanner").classList.remove("hidden"); $("scanPanel").classList.add("hidden");
   scanning = true; scanLoop();
 }
 function stopCamera() {
   scanning = false;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; track = null; torchOn = false;
-  $("camIdle").classList.remove("hidden"); $("frame").classList.add("hidden"); $("camTools").classList.add("hidden");
+  $("scanner").classList.add("hidden"); $("scanPanel").classList.remove("hidden");
 }
 async function scanLoop() {
   if (!scanning) return;
@@ -846,18 +961,8 @@ async function scanLoop() {
     const cw = Math.round(vw * 0.8), ch = Math.round(vh * 0.45);
     canvas.width = cw; canvas.height = ch;
     ctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, cw, ch);
-    let code = null;
-    try {
-      if (detector) {
-        const r = await detector.detect(canvas);
-        if (r.length) code = r[0].rawValue;
-      } else if (zx) {
-        const src = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
-        const res = zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src)));
-        code = res.getText();
-      }
-    } catch { /* rien trouvé sur cette image */ }
-    if (code) onDetected(digits(code));
+    const code = await decodeCanvas(canvas);
+    if (code) onDetected(code);
   }
   setTimeout(() => requestAnimationFrame(scanLoop), 120);
 }
@@ -869,7 +974,7 @@ function onDetected(code) {
   $("frame").classList.add("hit"); setTimeout(() => $("frame").classList.remove("hit"), 400);
   handleCode(code);
 }
-$("btnStart").onclick = startCamera;
+$("btnLive").onclick = startCamera;
 $("btnStop").onclick = stopCamera;
 $("btnTorch").onclick = async () => {
   torchOn = !torchOn;
@@ -878,7 +983,7 @@ $("btnTorch").onclick = async () => {
 document.addEventListener("visibilitychange", () => { if (document.hidden && scanning) stopCamera(); });
 
 /* =====================================================================
-   Planches A4 : aperçu et impression
+   Planches A4 : aperçu (HTML) et PDF
    ===================================================================== */
 const logoSvg = document.getElementById("logo-tpl").innerHTML;
 function labelHtml(it) {
@@ -903,11 +1008,12 @@ function fitPrice(el) {        // prix très long : on réduit pour ne pas mordr
   let pt = 25.5;
   while (el.getBoundingClientRect().width / currentScale > maxW && pt > 14) { pt -= 1; el.style.fontSize = pt + "pt"; }
 }
+const labelsToPrint = () => LIST.slice().reverse().flatMap(x => Array(x.qty).fill(x));   // ordre de scan
 let currentScale = 1;
-function openPreview() {
+async function openPreview() {
   const sansPrix = LIST.filter(x => x.prix == null).length;
-  if (sansPrix && !confirm(`${sansPrix} étiquette${sansPrix > 1 ? "s n'ont" : " n'a"} pas de prix (case vide à l'impression).\nContinuer quand même ?`)) return;
-  const labels = LIST.slice().reverse().flatMap(x => Array(x.qty).fill(x));   // ordre de scan
+  if (sansPrix && !(await ask(`${sansPrix} étiquette${sansPrix > 1 ? "s n'ont" : " n'a"} pas de prix : la case prix restera vide. Continuer quand même ?`, "Continuer"))) return;
+  const labels = labelsToPrint();
   const wrap = $("sheetsWrap"); wrap.innerHTML = "";
   const pxPerMm = 3.7795, sheetW = 210 * pxPerMm, sheetH = 297 * pxPerMm;
   currentScale = Math.min(1, (window.innerWidth - 16) / sheetW);
@@ -923,17 +1029,137 @@ function openPreview() {
   wrap.querySelectorAll(".price").forEach(fitPrice);
   const n = labels.length, s = Math.ceil(n / PER_SHEET);
   $("previewInfo").innerHTML = `${n} étiquette${n > 1 ? "s" : ""}<br>${s} feuille${s > 1 ? "s" : ""}`;
+  $("btnPrint").classList.toggle("hidden", FRAMED);
   if (scanning) stopCamera();
 }
+
+/* ---------- PDF vectoriel, mêmes cotes que le gabarit (mm) ---------- */
+function barcodeBits(code) {
+  if (!validEan(code)) return null;
+  let bits;
+  if (code.length === 8) {
+    bits = "101";
+    for (let i = 0; i < 4; i++) bits += L[+code[i]];
+    bits += "01010";
+    for (let i = 4; i < 8; i++) bits += R[+code[i]];
+    return bits + "101";
+  }
+  const c = toEan13(code), p = PAR[+c[0]];
+  bits = "101";
+  for (let i = 1; i <= 6; i++) bits += (p[i - 1] === "L" ? L : G)[+c[i]];
+  bits += "01010";
+  for (let i = 7; i <= 12; i++) bits += R[+c[i]];
+  return bits + "101";
+}
+let logoPng = null;
+async function getLogoPng() {
+  if (logoPng) return logoPng;
+  const svg = logoSvg.trim().replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="204" ');
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement("canvas"); c.width = 2400; c.height = 204;
+    c.getContext("2d").drawImage(img, 0, 0, 2400, 204);
+    return (logoPng = c.toDataURL("image/png"));
+  } finally { URL.revokeObjectURL(url); }
+}
+const PT = 0.3528;                                   // 1 pt en mm
+// Nombre aligné à droite avec une espace fine entre milliers (comme le gabarit) ; renvoie la largeur
+function pdfNum(doc, n, xRight, y) {
+  const groups = Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ").split(" ");
+  const gap = doc.getFontSize() * PT * 0.2;
+  let x = xRight;
+  for (let g = groups.length - 1; g >= 0; g--) {
+    doc.text(groups[g], x, y, { align: "right" });
+    x -= doc.getTextWidth(groups[g]) + (g ? gap : 0);
+  }
+  return xRight - x;
+}
+async function buildPdf(labels) {
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.setProperties({ title: "Étiquettes manquantes " + stamp() });
+  let logo = null; try { logo = await getLogoPng(); } catch {}
+  labels.forEach((it, i) => {
+    const k = i % PER_SHEET;
+    if (i && !k) doc.addPage();
+    const X = (k % 3) * 70, Y = 12 + Math.floor(k / 3) * 39;
+    // Logo
+    if (logo) doc.addImage(logo, "PNG", X + 8.9, Y + 2.5, 48.8, 4.15, "logo", "FAST");
+    else {
+      doc.setFont("helvetica", "bolditalic"); doc.setFontSize(13); doc.setTextColor(226, 85, 42);
+      doc.text("NOUMÉA PAS CHER", X + 13.5, Y + 6.4);
+    }
+    // Libellé : 2 lignes, police réduite si nécessaire
+    doc.setFont("helvetica", "normal"); doc.setTextColor(51, 51, 51);
+    const parts = String(it.lib || "").toUpperCase().split("\n");
+    let size = 10, lines = [];
+    for (; size >= 7; size -= 0.5) {
+      doc.setFontSize(size);
+      lines = parts.flatMap(p => doc.splitTextToSize(p, 38));
+      if (lines.length <= 2) break;
+    }
+    const em = size * PT, base1 = Y + 10.9 + 0.718 * em;
+    lines.slice(0, 2).forEach((l, j) => doc.text(l, X + 3.4, base1 + j * em * 1.2));
+    // Prix barré
+    if (it.old) {
+      doc.setFontSize(11); const w = pdfNum(doc, it.old, X + 65.5, Y + 14.1);
+      doc.setDrawColor(51, 51, 51); doc.setLineWidth(0.25); doc.line(X + 65.5 - w, Y + 12.8, X + 65.5, Y + 12.8);
+    }
+    // Prix
+    if (it.prix != null) {
+      doc.setFont("helvetica", "bold"); doc.setTextColor(123, 30, 20);
+      let ps = 25.5; doc.setFontSize(ps);
+      while (doc.getTextWidth(fmt(it.prix).replace(/\u202F/g, " ")) > 40 && ps > 14) { ps -= 1; doc.setFontSize(ps); }
+      pdfNum(doc, it.prix, X + 65.4, Y + 24.8);
+    }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(34, 34, 34);
+    doc.text("XPF", X + 67.2, Y + 29.5, { align: "right" });
+    // Code-barres ou mention « Code: »
+    const bits = it.ean ? barcodeBits(it.ean) : null;
+    doc.setTextColor(51, 51, 51);
+    if (bits) {
+      doc.setFillColor(0, 0, 0);
+      for (let x = 0; x < bits.length;) {
+        if (bits[x] === "1") { let w = 1; while (bits[x + w] === "1") w++; doc.rect(X + 6.1 + x * 0.264, Y + 25, w * 0.264, 5.2, "F"); x += w; }
+        else x++;
+      }
+      doc.setFont("helvetica", "italic"); doc.setFontSize(7.4);
+      doc.text(toEan13(it.ean), X + 4.8, Y + 36.2, { charSpace: 0.07 });
+    } else {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+      doc.text("Code:", X + 27.5, Y + 29.9);
+    }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.6);
+    doc.text(String(it.code || ""), X + 33.3, Y + 36.65);
+    // Trait de découpe
+    doc.setDrawColor(119, 119, 119); doc.setLineWidth(0.3); doc.setLineDashPattern([0.9, 0.6], 0);
+    doc.line(X + 2.4, Y + 38.85, X + 63.6, Y + 38.85);
+    doc.setLineDashPattern([], 0);
+  });
+  return doc.output("blob");
+}
+async function afterOutput(what) {
+  if (!LIST.length) return;
+  if (await ask(`${what}\nVider la liste pour la prochaine tournée ?`, "Vider la liste", "Garder")) {
+    LIST = []; saveList(); renderList(); $("previewView").classList.add("hidden");
+  }
+}
+$("btnPdf").onclick = async () => {
+  if (!window.jspdf) { toast("Module PDF non chargé : rechargez la page"); return; }
+  $("btnPdf").disabled = true;
+  try {
+    const blob = await buildPdf(labelsToPrint());
+    if (await saveFile(`etiquettes-${stamp()}.pdf`, blob)) {
+      toast("PDF enregistré : ouvrez-le pour l'imprimer à 100 %", 3500);
+      await afterOutput("PDF enregistré.");
+    }
+  } finally { $("btnPdf").disabled = false; }
+};
 $("btnPreviewBack").onclick = () => $("previewView").classList.add("hidden");
 $("btnPrint").onclick = () => window.print();
 window.addEventListener("afterprint", () => {
-  if ($("previewView").classList.contains("hidden") || !LIST.length) return;
-  setTimeout(() => {
-    if (confirm("Impression terminée ?\nVider la liste pour la prochaine tournée ?")) {
-      LIST = []; saveList(); renderList(); $("previewView").classList.add("hidden");
-    }
-  }, 300);
+  if ($("previewView").classList.contains("hidden")) return;
+  setTimeout(() => afterOutput("Impression terminée ?"), 300);
 });
 
 /* =====================================================================
@@ -943,13 +1169,8 @@ $("btnExport").onclick = async () => {
   if (!LIST.length) { toast("La liste est vide"); return; }
   const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite"].join(";")]
     .concat(LIST.map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty].join(";")));
-  const name = "etiquettes-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv";
-  const file = new File(["﻿" + lines.join("\r\n")], name, { type: "text/csv" });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: "Étiquettes manquantes" }); return; } catch (e) { if (e.name === "AbortError") return; }
-  }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
+  if (await saveFile(`etiquettes-${stamp()}.csv`, blob)) toast("Liste exportée");
 };
 $("listImport").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
@@ -983,7 +1204,7 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show
   renderBadge();
   const meta = await loadArticles();
   if (!meta) showView("data");
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (!FRAMED && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
 </script>
 </body>

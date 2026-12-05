@@ -42,6 +42,12 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 - **Export / import** de la liste en CSV pour imprimer depuis un PC.
 - Fonctionne hors connexion une fois ouverte (service worker) ; la caméra exige une adresse **https**.
 
+## Diffusion en artefact Claude
+- Lien : https://claude.ai/artifact/RCUx8PzbpoTNa3hj3MChgz (privé tant que le propriétaire ne le partage pas).
+- Dans l'artefact : scan **par photo** (la caméra en direct et l'impression directe y sont bloquées) et
+  **PDF A4 vectoriel** téléchargé (capacité `downloads`), aux mêmes cotes que le gabarit.
+- Le même `index.html`, hébergé en https, ajoute la visée en continu et l'impression directe.
+
 ## Fichier art_superviseur.CSV (vérifié sur l'export réel, 22 655 articles)
 - Virgule comme séparateur, Windows-1252, prix au format `190.000`, 50 colonnes.
 - Colonnes utilisées : `code`, `libelle`, `codebarre`, `prix_vente`. Les autres (prix de revient, coefficient,
