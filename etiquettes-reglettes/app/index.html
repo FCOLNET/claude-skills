@@ -434,11 +434,17 @@ function parseCsv(text) {
   const firstLine = text.slice(0, text.indexOf("\n") > 0 ? text.indexOf("\n") : text.length);
   const sep = detectSep(firstLine);
   const rows = []; let row = [], f = "", q = false;
+  // L'export superviseur ne double pas les guillemets internes (ex. : 15,6"-16,2).
+  // Un guillemet ne ferme donc le champ que s'il est suivi d'un séparateur ou d'une fin de ligne.
+  const ends = j => j >= text.length || text[j] === sep || text[j] === "\n" || text[j] === "\r";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
-      else f += c;
+      if (c === '"') {
+        if (ends(i + 1)) q = false;
+        else if (text[i + 1] === '"' && !ends(i + 2)) { f += '"'; i++; }   // "" standard
+        else f += '"';                                                      // guillemet isolé
+      } else f += c;
     } else if (c === '"' && f === "") q = true;
     else if (c === sep) { row.push(f); f = ""; }
     else if (c === "\n" || c === "\r") {
@@ -450,22 +456,25 @@ function parseCsv(text) {
   return { sep, rows };
 }
 
+// Pour chaque information, les noms de colonnes reconnus, du plus sûr au moins sûr.
+// Fichier « art_superviseur » : code, libelle, codebarre, prix_vente (jamais prix_revient ni prix_pondere).
 const FIELDS = [
-  { key: "ean",   label: "Code-barres (EAN)",            req: false, re: /(ean|gencod|gtin|code.?barre|cod.?bar|^cb$|barcode)/i },
-  { key: "code",  label: "Code article",                  req: true,  re: /(^code$|code.?art|ref|article|^plu|^id$|cod.?int|code)/i },
-  { key: "lib",   label: "Libellé",                       req: true,  re: /(lib|desig|d[ée]signation|nom|descr)/i },
-  { key: "lib2",  label: "Libellé ligne 2 (facultatif)",  req: false, re: /(lib.*2|desig.*2|compl)/i },
-  { key: "prix",  label: "Prix de vente",                 req: true,  re: /(prix.?vente|^pv|pvc|prix.?ttc|^prix$|tarif|prix)/i },
-  { key: "promo", label: "Prix promo (facultatif)",       req: false, re: /(promo|soldes?|remise|prix.?pro)/i },
+  { key: "ean",   label: "Code-barres (EAN)",            req: false, re: [/^code.?barres?$/i, /gencod/i, /^ean/i, /gtin/i, /code.?barre|cod.?bar|barcode/i, /^cb$/i] },
+  { key: "code",  label: "Code article",                  req: true,  re: [/^code$/i, /^code.?art/i, /^ref(erence)?.?art/i, /^article$/i, /^plu$/i, /code.?int/i] },
+  { key: "lib",   label: "Libellé",                       req: true,  re: [/^libell?e$/i, /^lib$/i, /^d[ée]signation$/i, /^desig/i, /^libell?e/i, /^nom$/i, /descr/i] },
+  { key: "lib2",  label: "Libellé ligne 2 (facultatif)",  req: false, re: [/^lib.*2$/i, /^desig.*2$/i] },
+  { key: "prix",  label: "Prix de vente",                 req: true,  re: [/^prix.?vente$/i, /prix.?vente/i, /^pvc?$/i, /^pv.?ttc$/i, /prix.?ttc/i, /^prix$/i, /^tarif$/i] },
+  { key: "promo", label: "Prix promo (facultatif)",       req: false, re: [/promo/i, /^prix.?sold/i] },
 ];
 
 function guessMapping(headers) {
   const m = {}, used = new Set();
-  // les champs les plus spécifiques d'abord
-  for (const key of ["ean", "lib2", "promo", "lib", "prix", "code"]) {
-    const f = FIELDS.find(x => x.key === key);
-    const i = headers.findIndex((h, idx) => !used.has(idx) && f.re.test(h.trim()));
-    m[key] = i; if (i >= 0) used.add(i);
+  for (const f of FIELDS) {
+    m[f.key] = -1;
+    for (const re of f.re) {
+      const i = headers.findIndex((h, idx) => !used.has(idx) && re.test(h.trim()));
+      if (i >= 0) { m[f.key] = i; used.add(i); break; }
+    }
   }
   return m;
 }
@@ -473,13 +482,16 @@ function guessMapping(headers) {
 function buildArticles(rows, mapping) {
   const out = [];
   for (const r of rows) {
-    const g = k => (mapping[k] >= 0 ? (r[mapping[k]] ?? "").trim() : "");
-    const prix = parsePrice(g("prix"));
+    const g = k => (mapping[k] >= 0 ? (r[mapping[k]] ?? "").replace(/\s+/g, " ").trim() : "");
+    let prix = parsePrice(g("prix"));
+    if (!(prix > 0)) prix = null;                   // prix à 0 dans le fichier : à saisir
     const lib = g("lib");
     if (!lib && prix == null) continue;
     let promo = parsePrice(g("promo"));
     if (!(promo > 0 && prix > 0 && promo < prix)) promo = null;
-    out.push({ ean: digits(g("ean")), code: g("code"), lib, lib2: g("lib2"), prix, promo });
+    const rawEan = g("ean").replace(/\s/g, "");
+    const ean = /^\d{6,14}$/.test(rawEan) ? rawEan : "";   // codes internes du type 999999E000026 ignorés
+    out.push({ ean, code: g("code"), lib, lib2: g("lib2"), prix, promo });
   }
   return out;
 }
@@ -492,7 +504,11 @@ function indexArticles() {
   byEan = new Map(); byCode = new Map();
   ARTICLES.forEach((a, i) => {
     if (a.ean) byEan.set(stripZeros(a.ean), i);
-    if (a.code) { byCode.set(a.code.toUpperCase(), i); const d = digits(a.code); if (d) byCode.set("#" + stripZeros(d), i); }
+    if (a.code) {
+      byCode.set(a.code.toUpperCase(), i);
+      // « 26 » retrouve « 000026 » ; seulement pour les codes entièrement numériques (pas « E00026 »)
+      if (/^\d+$/.test(a.code) && !byCode.has("#" + stripZeros(a.code))) byCode.set("#" + stripZeros(a.code), i);
+    }
     a._s = norm(a.lib + " " + a.lib2);
   });
 }
@@ -513,7 +529,7 @@ function search(q, max = 8) {
   if (d && d === s) {
     const z = stripZeros(d), res = [];
     for (const a of ARTICLES) {
-      if (stripZeros(a.ean).startsWith(z) || stripZeros(digits(a.code)).startsWith(z)) { res.push(a); if (res.length >= max) break; }
+      if (stripZeros(a.ean).startsWith(z) || (/^\d+$/.test(a.code) && stripZeros(a.code).startsWith(z))) { res.push(a); if (res.length >= max) break; }
     }
     return res;
   }
@@ -660,7 +676,8 @@ let editing = null;
 function openEdit(item, preset = {}) {
   editing = item;
   $("editTitle").textContent = item ? "Modifier l'étiquette" : "Article absent du fichier";
-  $("editHint").textContent = item ? "" : "L'étiquette sera ajoutée à la liste. Vérifiez le prix en caisse.";
+  $("editHint").textContent = item ? "Promo : mettez le prix promo dans « Prix » et l'ancien prix dans « Prix barré »."
+    : "L'étiquette sera ajoutée à la liste. Vérifiez le prix en caisse.";
   $("fLib").value = item ? item.lib.replace("\n", " ") : (preset.lib || "");
   $("fPrix").value = item ? (item.prix ?? "") : (preset.prix ?? "");
   $("fOld").value = item ? (item.old ?? "") : "";
@@ -668,7 +685,7 @@ function openEdit(item, preset = {}) {
   $("fCode").value = item ? item.code : (preset.code || "");
   $("fQty").value = item ? item.qty : 1;
   $("editModal").classList.remove("hidden");
-  setTimeout(() => (item || preset.ean ? $("fLib") : $("fLib")).focus(), 50);
+  setTimeout(() => (item && item.prix == null ? $("fPrix") : item ? $("fPrix") : $("fLib")).focus(), 50);
 }
 $("btnEditCancel").onclick = () => $("editModal").classList.add("hidden");
 $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") $("editModal").classList.add("hidden"); });
@@ -688,7 +705,8 @@ $("btnEditSave").onclick = () => {
   }
   saveList(); renderList();
   $("editModal").classList.add("hidden");
-  if (!editing) showResult({ ean, code, lib, prix, promo: null, old }, "added-manual");
+  const it = editing || LIST.find(x => x.key === keyOf({ ean, code, lib }));
+  if (it && !$("view-scan").classList.contains("hidden")) showResult(null, editing ? "edited" : "added", it);
 };
 
 /* =====================================================================
@@ -708,29 +726,41 @@ function handleCode(raw, source = "scan") {
   showResult(a, r.dup ? "dup" : "added", r.item);
 }
 
+// state : added | dup | edited | unknown. Pour les trois premiers, l'affichage suit l'étiquette (item).
 function showResult(a, state, item) {
-  const lp = labelPrice(a);
-  const priceHtml = state === "unknown" ? "" :
-    `<div>${lp.old ? `<span class="old">${fmt(lp.old)}</span>` : ""}<span class="price">${lp.big != null ? fmt(lp.big) + " XPF" : "prix ?"}</span></div>`;
-  const cls = { added: "", "added-manual": "", dup: "warn", unknown: "err" }[state];
-  const head = {
-    added: "✓ Ajouté à la liste", "added-manual": "✓ Ajouté (saisie manuelle)",
-    dup: `Déjà dans la liste (${item ? item.qty : 1} étiquette${item && item.qty > 1 ? "s" : ""})`,
-    unknown: "Article introuvable dans le fichier",
-  }[state];
+  if (state === "unknown") {
+    $("lastResult").innerHTML = `
+      <div class="card result err">
+        <div class="muted">Article introuvable dans le fichier</div>
+        <div class="t" style="margin-top:6px">Code lu : ${esc(a.ean || a.code)}</div>
+        <button class="btn" id="btnCreate" style="margin-top:10px">Saisir l'étiquette à la main</button>
+      </div>`;
+    $("btnCreate").onclick = () => openEdit(null, { ean: a.ean, code: a.code });
+    return;
+  }
+  const noPrice = item.prix == null;
+  const cls = noPrice || state === "dup" ? "warn" : "";
+  const head = noPrice ? "⚠ Ajouté, mais pas de prix dans le fichier : saisissez-le"
+    : { added: "✓ Ajouté à la liste", edited: "✓ Étiquette modifiée",
+        dup: `Déjà dans la liste (${item.qty} étiquette${item.qty > 1 ? "s" : ""})` }[state];
   $("lastResult").innerHTML = `
     <div class="card result ${cls}">
       <div class="muted">${head}</div>
       <div class="row" style="margin-top:6px">
-        <div class="grow"><div class="t">${esc(state === "unknown" ? (a.ean || a.code) : (a.lib + (a.lib2 ? " " + a.lib2 : "")))}</div>
-          <div class="muted">${state === "unknown" ? "Code lu : " + esc(a.ean || a.code) : (a.ean ? "EAN " + esc(a.ean) : "") + (a.code ? " · code " + esc(a.code) : "")}</div></div>
-        ${priceHtml}
+        <div class="grow"><div class="t">${esc(item.lib.replace("\n", " "))}</div>
+          <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}</div></div>
+        <div>${item.old ? `<span class="old">${fmt(item.old)}</span>` : ""}<span class="price">${noPrice ? "prix ?" : fmt(item.prix) + " XPF"}</span></div>
       </div>
-      ${state === "dup" ? `<button class="btn secondary" id="btnPlusOne" style="margin-top:10px">+1 étiquette</button>` : ""}
-      ${state === "unknown" ? `<button class="btn" id="btnCreate" style="margin-top:10px">Saisir l'étiquette à la main</button>` : ""}
+      <div class="row" style="margin-top:10px">
+        ${noPrice ? `<button class="btn grow" data-r="edit">Saisir le prix</button>`
+                  : `<button class="btn secondary grow" data-r="edit">Promo / modifier</button>`}
+        ${state === "dup" ? `<button class="btn secondary grow" data-r="plus">+1 étiquette</button>` : ""}
+      </div>
     </div>`;
-  if (state === "dup") $("btnPlusOne").onclick = () => { item.qty++; saveList(); showResult(a, "dup", item); toast("+1 étiquette"); };
-  if (state === "unknown") $("btnCreate").onclick = () => openEdit(null, { ean: a.ean, code: a.code });
+  $("lastResult").querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
+    if (b.dataset.r === "edit") openEdit(item);
+    else { item.qty++; saveList(); showResult(a, "dup", item); toast("+1 étiquette"); }
+  });
 }
 
 /* ---------- Saisie à la main avec suggestions ---------- */
@@ -742,7 +772,7 @@ mi.addEventListener("input", () => {
   $("sugg").classList.toggle("hidden", !suggItems.length);
   $("sugg").innerHTML = suggItems.map((a, i) => `
     <li data-i="${i}"><div class="lib">${esc(a.lib)} ${esc(a.lib2)}<small>${a.ean ? esc(a.ean) : ""}${a.code ? " · " + esc(a.code) : ""}</small></div>
-      <b style="color:var(--brand-dark)">${fmt(labelPrice(a).big ?? 0)}</b></li>`).join("");
+      <b style="color:var(--brand-dark)">${labelPrice(a).big != null ? fmt(labelPrice(a).big) : "—"}</b></li>`).join("");
 });
 $("sugg").addEventListener("click", e => {
   const li = e.target.closest("li"); if (!li) return;
@@ -875,6 +905,8 @@ function fitPrice(el) {        // prix très long : on réduit pour ne pas mordr
 }
 let currentScale = 1;
 function openPreview() {
+  const sansPrix = LIST.filter(x => x.prix == null).length;
+  if (sansPrix && !confirm(`${sansPrix} étiquette${sansPrix > 1 ? "s n'ont" : " n'a"} pas de prix (case vide à l'impression).\nContinuer quand même ?`)) return;
   const labels = LIST.slice().reverse().flatMap(x => Array(x.qty).fill(x));   // ordre de scan
   const wrap = $("sheetsWrap"); wrap.innerHTML = "";
   const pxPerMm = 3.7795, sheetW = 210 * pxPerMm, sheetH = 297 * pxPerMm;
