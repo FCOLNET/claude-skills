@@ -16,7 +16,7 @@ Les équipes scannent en rayon les produits dont l'étiquette prix manque. L'out
 ## Contenu d'une étiquette
 | Zone | Position | Style |
 |---|---|---|
-| Logo « NOUMÉA PAS CHER » (hibiscus) | x 9–58 mm, y 2,6–6,6 mm | dégradé orange vers rouge |
+| Logo officiel « NOUMÉA PAS CHER » (hibiscus) | x 7,3–59,3 mm, y 1,8–8,8 mm | version signalétique enseigne APOGOTI (fichier .ai) |
 | Libellé | x 3,5 mm, y 11–18 mm, 2 lignes max | MAJUSCULES, ~10 pt, réduit si trop long |
 | Prix | bord droit à 65,5 mm, y 18,5–25 mm | gras 25,5 pt, rouge brun, **sans décimales**, séparateur de milliers (« 5 490 ») |
 | Devise « XPF » | sous le prix, à droite | gras 8 pt |
@@ -53,14 +53,14 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 - Colonnes utilisées : `code`, `libelle`, `codebarre`, `prix_vente`. Les autres (prix de revient, coefficient,
   fournisseurs, stocks) ne sont **pas** conservées par l'application.
 - Guillemets internes non doublés (ex. `15,6"-16,2`) : gérés.
-- `codebarre` : 5 712 codes internes `999999…` (imprimés tels quels), quelques codes non numériques
+- `codebarre` : 5 712 codes internes `999999…` (imprimés en code-barres, validé), quelques codes non numériques
   (`999999E000026`) ignorés, 35 codes à clé invalide (pas de code-barres dessiné, « Code: » à la place).
 - `prix_vente` à 0 pour 2 857 articles : signalés au scan, prix à saisir.
 - Pas de colonne promo : le prix promo et le prix barré se saisissent dans l'application (« Promo / modifier »).
 
 ## Points ouverts
-- Fichier officiel du logo (l'actuel est une reproduction approximative).
-- Hébergement https de l'application.
+- Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
+- Hébergement https de l'application : en attente.
 
 ## Fichiers
 - `gabarit-a4.html` : gabarit de validation, à ouvrir dans un navigateur puis imprimer.
