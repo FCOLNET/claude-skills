@@ -57,6 +57,7 @@
   .btn.danger { background: #fbe9e7; color: var(--err); }
   .btn.block { width: 100%; }
   .btn.big { padding: 18px 14px; font-size: 18px; }
+  .btn.active-mode { background: var(--ok); color: #fff; }
   .btn:disabled { opacity: .5; }
 
   input[type=text], input[type=number], input[type=search], select {
@@ -207,7 +208,12 @@
         <button class="btn" id="btnManualGo">OK</button>
       </div>
       <ul class="sugg hidden" id="sugg"></ul>
-      <button class="btn ghost" id="btnFreeEntry" style="margin-top:6px">+ Article absent du fichier</button>
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">
+        <button class="btn ghost" id="btnFreeEntry">+ Article absent du fichier</button>
+        <button class="btn secondary" id="btnScanMode" style="margin-left:auto">🔫 Mode douchette</button>
+      </div>
+      <p class="muted hidden" id="scanModeHint" style="margin:8px 0 0">Douchette prête : bipez les produits à la suite.
+        Chaque bip ajoute l'article (ou +1 s'il est déjà listé), sans toucher l'écran.</p>
     </div>
   </section>
 
@@ -776,14 +782,20 @@ function toast(msg, ms = 2200) {
 }
 
 let audioCtx;
+// ok = true : bip caisse ; "inc" : double bip (+1 sur un article déjà listé) ; false : son grave (inconnu)
 function beep(ok = true) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = ok ? 1650 : 330; o.type = "square"; g.gain.value = 0.06;
-    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + (ok ? 0.09 : 0.25));
+    const tone = (f, t0, d) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = f; o.type = "square"; g.gain.value = 0.06;
+      o.connect(g); g.connect(audioCtx.destination); o.start(audioCtx.currentTime + t0); o.stop(audioCtx.currentTime + t0 + d);
+    };
+    if (ok === "inc") { tone(1650, 0, 0.06); tone(1650, 0.1, 0.06); }
+    else if (ok) tone(1650, 0, 0.09);
+    else tone(330, 0, 0.25);
   } catch {}
-  if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]);
+  if (navigator.vibrate) navigator.vibrate(ok === "inc" ? [40, 50, 40] : ok ? 60 : [80, 60, 80]);
 }
 
 /* =====================================================================
@@ -1135,8 +1147,10 @@ function handleCode(raw, source = "scan") {
     return;
   }
   const r = addToList(a);
-  beep(!r.dup);
-  showResult(a, r.dup ? "dup" : "added", r.item);
+  if (r.dup) { r.item.qty++; saveList(); }       // comme en caisse : chaque bip compte
+  beep(r.dup ? "inc" : true);
+  showResult(a, r.dup ? "inc" : "added", r.item);
+  if (scanMode) setTimeout(() => mi.focus(), 0);
 }
 
 // state : added | dup | edited | unknown. Pour les trois premiers, l'affichage suit l'étiquette (item).
@@ -1152,9 +1166,10 @@ function showResult(a, state, item) {
     return;
   }
   const noPrice = item.prix == null;
-  const cls = noPrice || state === "dup" ? "warn" : "";
+  const cls = noPrice || state === "dup" || state === "inc" ? "warn" : "";
   const head = noPrice ? "⚠ Ajouté, mais pas de prix dans le fichier : saisissez-le"
     : { added: "✓ Ajouté à la liste", edited: "✓ Étiquette modifiée",
+        inc: `+1 · ${item.qty} étiquettes pour ce produit`,
         dup: `Déjà dans la liste (${item.qty} étiquette${item.qty > 1 ? "s" : ""})` }[state];
   $("lastResult").innerHTML = `
     <div class="card result ${cls}">
@@ -1168,11 +1183,17 @@ function showResult(a, state, item) {
         ${noPrice ? `<button class="btn grow" data-r="edit">Saisir le prix</button>`
                   : `<button class="btn secondary grow" data-r="edit">Promo / modifier</button>`}
         ${state === "dup" ? `<button class="btn secondary grow" data-r="plus">+1 étiquette</button>` : ""}
+        ${state === "added" || state === "inc" ? `<button class="btn secondary" data-r="undo">↶ Annuler</button>` : ""}
       </div>
     </div>`;
   $("lastResult").querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
     if (b.dataset.r === "edit") openEdit(item);
+    else if (b.dataset.r === "undo") {
+      if (state === "inc" && item.qty > 1) item.qty--; else LIST = LIST.filter(x => x !== item);
+      saveList(); $("lastResult").innerHTML = ""; toast("Dernier bip annulé");
+    }
     else { item.qty++; saveList(); showResult(a, "dup", item); toast("+1 étiquette"); }
+    if (scanMode) mi.focus();
   });
 }
 
@@ -1199,8 +1220,28 @@ function manualGo() {
   else if (suggItems.length === 1) { $("sugg").querySelector("li").click(); }
   else if (!suggItems.length) { handleCode(q, "manual"); mi.value = ""; }
   else toast("Plusieurs articles : choisissez dans la liste");
-  mi.blur();
+  if (scanMode) mi.focus(); else mi.blur();
 }
+/* ---------- Mode douchette : le champ garde le focus, pas de clavier à l'écran ---------- */
+let scanMode = false;
+function setScanMode(on) {
+  scanMode = on; LS.set("er_scanmode", on);
+  mi.setAttribute("inputmode", on ? "none" : "search");
+  $("btnScanMode").classList.toggle("active-mode", on);
+  $("btnScanMode").textContent = on ? "🔫 Douchette active" : "🔫 Mode douchette";
+  $("scanModeHint").classList.toggle("hidden", !on);
+  if (on) mi.focus();
+}
+$("btnScanMode").onclick = () => setScanMode(!scanMode);
+mi.addEventListener("blur", () => {
+  if (!scanMode) return;
+  setTimeout(() => {
+    const busy = !$("editModal").classList.contains("hidden") || !$("askModal").classList.contains("hidden")
+      || !$("previewView").classList.contains("hidden") || $("view-scan").classList.contains("hidden")
+      || (document.activeElement && document.activeElement !== document.body && document.activeElement !== mi);
+    if (!busy) mi.focus();
+  }, 250);
+});
 $("btnManualGo").onclick = manualGo;
 mi.addEventListener("keydown", e => { if (e.key === "Enter") manualGo(); });
 $("btnFreeEntry").onclick = () => openEdit(null, {});
@@ -1366,7 +1407,7 @@ async function scanLoop() {
 function onDetected(code) {
   if (!validEan(code)) return;
   const now = Date.now();
-  if (code === lastCode && now - lastTime < 2500) { lastTime = now; return; }  // même produit encore visé
+  if (code === lastCode && now - lastTime < 1500) { lastTime = now; return; }  // même produit encore visé : compté une fois
   lastCode = code; lastTime = now;
   $("frame").classList.add("hit"); setTimeout(() => $("frame").classList.remove("hit"), 400);
   handleCode(code);
@@ -1594,11 +1635,13 @@ function showView(v) {
   if (v !== "scan" && scanning) stopCamera();
   if (v === "list") renderList();
   window.scrollTo(0, 0);
+  if (v === "scan" && scanMode) setTimeout(() => mi.focus(), 50);
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showView(b.dataset.view));
 
 (async () => {
   renderBadge();
+  if (LS.get("er_scanmode", false)) setScanMode(true);
   const meta = await loadArticles();
   if (!meta) showView("data");
   if (!FRAMED && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
