@@ -64,7 +64,9 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 
 ## Points ouverts
 - Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
-- Hébergement https de l'application : en attente.
+- Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
+  protégé par Cloudflare Access (Zero Trust Free, équipe noumeapascher, production et préversions).
+  Mise à jour : redéposer le contenu du dossier `app/` sur le Worker etiquettes-npc.
 
 ## Fichiers
 - `gabarit-a4.html` : gabarit de validation, à ouvrir dans un navigateur puis imprimer.
