@@ -58,6 +58,10 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 - `prix_vente` à 0 pour 2 857 articles : signalés au scan, prix à saisir.
 - Pas de colonne promo : le prix promo et le prix barré se saisissent dans l'application (« Promo / modifier »).
 
+## Douchette
+- Newland HR23 Dorada Bluetooth (NLS-HR2300-BT), mode Bluetooth HID, testée avec succès sur téléphone Android
+  et le mode douchette de l'application. Mise en service : `fiche-douchette-HR23.pdf`.
+
 ## Points ouverts
 - Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
 - Hébergement https de l'application : en attente.
