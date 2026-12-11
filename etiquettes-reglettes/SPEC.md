@@ -4,28 +4,31 @@
 Les équipes scannent en rayon les produits dont l'étiquette prix manque. L'outil
 édite ensuite les étiquettes réglettes correspondantes sur des feuilles A4.
 
-## Format physique (relevé sur le modèle existant)
+## Format physique : planche A4 prédécoupée (mesurée en magasin)
 | Élément | Valeur |
 |---|---|
-| Étiquette | **70 mm × 39 mm** |
-| Planche | A4 portrait, **3 colonnes × 7 rangées = 21 étiquettes** |
-| Occupation | 3 × 70 = 210 mm (pleine largeur) ; 7 × 39 = 273 mm, soit 12 mm de marge en haut et en bas |
-| Découpe | Trait pointillé sur le bord bas de chaque étiquette |
+| Planche | A4 portrait, **3 colonnes × 7 rangées = 21 étiquettes** prédécoupées |
+| Mesures relevées | 1re prédécoupe horizontale à 39 mm du haut ; dernière à 27 mm du bas ; prédécoupes verticales à 69 et 140 mm du bord gauche |
+| Grille retenue | colonnes de **70 mm** (x 0 / 70 / 140) ; rangées de **38,5 mm** à partir de y 0,5 mm (prédécoupes à 39, 77,5 … 270 mm) ; bande de 27 mm en bas non utilisée |
+| Marge de sécurité | contenu à ≥ 4,5 mm des bords de chaque étiquette (marge non imprimable des imprimantes, surtout en haut de la 1re rangée) |
+| Découpe | Aucun trait imprimé (prédécoupe) |
+| Calage | Décalage X/Y réglable dans l'appli (Articles → Calage de l'impression, pas de 0,5 mm, mémorisé par appareil) + feuille de test `feuille-de-test-calage.pdf` à superposer à une planche vierge |
 | Impression | À 100 %, sans « ajuster à la page » |
 
 ## Contenu d'une étiquette
 | Zone | Position | Style |
 |---|---|---|
-| Logo officiel « NOUMÉA PAS CHER » (hibiscus) | x 7,3–59,3 mm, y 1,8–8,8 mm | version signalétique enseigne APOGOTI (fichier .ai) |
-| Libellé | x 3,5 mm, y 11–18 mm, 2 lignes max | MAJUSCULES, ~10 pt, réduit si trop long |
+| Logo officiel « NOUMÉA PAS CHER » (hibiscus) | x 13,15–53,45 mm, y 4,3–9,7 mm | version signalétique enseigne APOGOTI (fichier .ai) |
+| Libellé | x 4,5 mm (largeur 37 mm), y 11–18 mm, 2 lignes max | MAJUSCULES, ~10 pt, réduit si trop long |
 | Prix | bord droit à 65,5 mm, y 18,5–25 mm | gras 25,5 pt, rouge brun, **sans décimales**, séparateur de milliers (« 5 490 ») |
-| Devise « XPF » | sous le prix, à droite | gras 8 pt |
+| Devise « XPF » | sous le prix, bord droit à 65,5 mm | gras 8 pt |
 | Prix barré (promo) | au-dessus du prix, optionnel | 10 pt barré |
 | Code-barres EAN-13 + chiffres | bas gauche, si l'EAN existe | x 6,1 mm, y 25 mm, 25,1 × 5,2 mm (module 0,264 mm), chiffres en italique 7,4 pt |
 | « Code: » | à la place du code-barres si pas d'EAN | 7,5 pt |
 | Code article interne | x 33,3 mm, y 35 mm, 6 chiffres (« 000026 ») | 7,6 pt |
 
-Positions relevées sur la photo et vérifiées par superposition (`comparaison.png`), écart < 0,5 mm.
+Positions relevées sur la photo et vérifiées par superposition (`comparaison.png`), écart < 0,5 mm ;
+logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sécurité des planches prédécoupées.
 
 ## Données nécessaires par produit
 `code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel).

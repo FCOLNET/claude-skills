@@ -45,6 +45,9 @@
 
   .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .card h2 { font-size: 15px; margin: 0 0 10px; }
+  table.shift td { padding: 4px 0; } table.shift td:last-child { text-align: right; white-space: nowrap; }
+  table.shift .btn { width: 44px; padding: 8px 0; }
+  table.shift input { width: 64px; text-align: center; margin: 0 6px; }
   .muted { color: var(--muted); font-size: 14px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .grow { flex: 1; min-width: 0; }
@@ -139,25 +142,27 @@
   .sheet-scale { margin: 0 auto 12px; }
 
   .sheet {
-    width: 210mm; height: 297mm; padding: 12mm 0; background: #fff;
-    display: grid; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 39mm;
+    /* Planche prédécoupée mesurée : 1re prédécoupe à 39 mm du haut, puis tous les 38,5 mm (7 rangées),
+       bande perdue de 27 mm en bas ; colonnes de 70 mm. --dx/--dy = calage de l'imprimante. */
+    width: 210mm; height: 297mm; padding: 0.5mm 0 0; background: #fff; overflow: hidden;
+    display: grid; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 38.5mm; align-content: start;
     font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: #222;
     transform-origin: top left;
   }
-  .label { position: relative; width: 70mm; height: 39mm; overflow: hidden; }
-  .label .logo { position: absolute; left: 7.3mm; top: 1.8mm; width: 52mm; height: 6.97mm; }
+  .label { position: relative; width: 70mm; height: 38.5mm; overflow: hidden; translate: var(--dx, 0mm) var(--dy, 0mm); }
+  /* contenu tenu à ≥ 4,5 mm des bords : hors de la marge non imprimable des imprimantes */
+  .label .logo { position: absolute; left: 13.15mm; top: 4.3mm; width: 40.3mm; height: 5.4mm; }
   .label .lib {
-    position: absolute; left: 3.4mm; top: 10.3mm; width: 38mm;
+    position: absolute; left: 4.5mm; top: 10.3mm; width: 37mm;
     font-size: 10pt; line-height: 1.2; text-transform: uppercase; color: #333; max-height: 2.45em; overflow: hidden;
   }
   .label .old { position: absolute; right: 4.5mm; top: 10.9mm; font-size: 11pt; color: #333; text-decoration: line-through; text-decoration-thickness: .25mm; }
   .label .price { position: absolute; right: 4.4mm; top: 16.9mm; font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -.2pt; white-space: nowrap; }
-  .label .cur { position: absolute; right: 2.8mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
+  .label .cur { position: absolute; right: 4.5mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
   .label .barcode { position: absolute; left: 6.1mm; top: 25mm; }
   .label .ean { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
   .label .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
   .label .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
-  .label .cut { position: absolute; left: 2.4mm; right: 6.4mm; bottom: 0; border-top: .3mm dashed #777; }
 
   @page { size: A4 portrait; margin: 0; }
   @media print {
@@ -247,6 +252,26 @@
     </div>
 
     <div class="card">
+      <h2>Calage de l'impression</h2>
+      <p class="muted" style="margin-top:0">Pour les planches prédécoupées (3 × 7 étiquettes).
+        Imprimez la feuille de test <b>à 100 %</b> sur du papier blanc, posez-la sur une planche vierge
+        devant une fenêtre : les cadres doivent tomber sur les prédécoupes. Sinon, indiquez le décalage
+        à corriger et refaites le test.</p>
+      <table class="map shift">
+        <tr><td>Horizontal (mm)</td><td><button class="btn secondary" data-step="shiftX:-0.5">−</button>
+          <input type="text" inputmode="decimal" id="shiftX"><button class="btn secondary" data-step="shiftX:0.5">+</button></td></tr>
+        <tr><td>Vertical (mm)</td><td><button class="btn secondary" data-step="shiftY:-0.5">−</button>
+          <input type="text" inputmode="decimal" id="shiftY"><button class="btn secondary" data-step="shiftY:0.5">+</button></td></tr>
+      </table>
+      <p class="muted">+ décale vers la droite / vers le bas, − vers la gauche / vers le haut.
+        Réglage propre à cet appareil (chaque imprimante peut avoir le sien).</p>
+      <div class="row">
+        <button class="btn secondary grow" id="btnShiftSave">Enregistrer</button>
+        <button class="btn grow" id="btnTestPdf">⬇︎ Feuille de test</button>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Liste en cours</h2>
       <div class="row" style="flex-wrap:wrap">
         <button class="btn secondary grow" id="btnExport">⬆︎ Exporter la liste</button>
@@ -323,6 +348,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const PER_SHEET = 21;
+// Planche prédécoupée mesurée (mm) : colonnes de 70, rangées de 38,5 à partir de 0,5 du bord haut
+const GRID = { x0: 0, w: 70, y0: 0.5, h: 38.5 };
+
 
 /* =====================================================================
    Stockage local : IndexedDB pour le fichier articles, localStorage pour la liste
@@ -348,6 +376,8 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+// Calage propre à chaque imprimante (mm, + = vers la droite / vers le bas), mémorisé sur l'appareil
+let SHIFT = LS.get("er_shift", { x: 0, y: 0 });
 
 /* =====================================================================
    Outils
@@ -1027,7 +1057,6 @@ function labelHtml(it) {
     <div class="cur">XPF</div>
     ${bc ? `${bc}<div class="ean">${esc(toEan13(it.ean))}</div>` : `<div class="code-lbl">Code:</div>`}
     <div class="code">${esc(it.code)}</div>
-    <div class="cut"></div>
   </div>`;
 }
 function fit(el, minPt) {
@@ -1052,7 +1081,7 @@ async function openPreview() {
     const sc = document.createElement("div");
     sc.className = "sheet-scale";
     sc.style.width = sheetW * currentScale + "px"; sc.style.height = sheetH * currentScale + "px";
-    sc.innerHTML = `<div class="sheet" style="transform:scale(${currentScale})">${labels.slice(i, i + PER_SHEET).map(labelHtml).join("")}</div>`;
+    sc.innerHTML = `<div class="sheet" style="transform:scale(${currentScale});--dx:${SHIFT.x}mm;--dy:${SHIFT.y}mm">${labels.slice(i, i + PER_SHEET).map(labelHtml).join("")}</div>`;
     wrap.appendChild(sc);
   }
   $("previewView").classList.remove("hidden");
@@ -1106,12 +1135,12 @@ async function buildPdf(labels) {
   labels.forEach((it, i) => {
     const k = i % PER_SHEET;
     if (i && !k) doc.addPage();
-    const X = (k % 3) * 70, Y = 12 + Math.floor(k / 3) * 39;
+    const X = GRID.x0 + (k % 3) * GRID.w + SHIFT.x, Y = GRID.y0 + Math.floor(k / 3) * GRID.h + SHIFT.y;
     // Logo
-    if (logo) doc.addImage(logo, "PNG", X + 7.3, Y + 1.8, 52, 6.97, "logo", "FAST");
+    if (logo) doc.addImage(logo, "PNG", X + 13.15, Y + 4.3, 40.3, 5.4, "logo", "FAST");
     else {
       doc.setFont("helvetica", "bolditalic"); doc.setFontSize(13); doc.setTextColor(226, 85, 42);
-      doc.text("NOUMÉA PAS CHER", X + 13.5, Y + 6.4);
+      doc.text("NOUMÉA PAS CHER", X + 14, Y + 8.6);
     }
     // Libellé : 2 lignes, police réduite si nécessaire
     doc.setFont("helvetica", "normal"); doc.setTextColor(51, 51, 51);
@@ -1119,11 +1148,11 @@ async function buildPdf(labels) {
     let size = 10, lines = [];
     for (; size >= 7; size -= 0.5) {
       doc.setFontSize(size);
-      lines = parts.flatMap(p => doc.splitTextToSize(p, 38));
+      lines = parts.flatMap(p => doc.splitTextToSize(p, 37));
       if (lines.length <= 2) break;
     }
     const em = size * PT, base1 = Y + 10.9 + 0.718 * em;
-    lines.slice(0, 2).forEach((l, j) => doc.text(l, X + 3.4, base1 + j * em * 1.2));
+    lines.slice(0, 2).forEach((l, j) => doc.text(l, X + 4.5, base1 + j * em * 1.2));
     // Prix barré
     if (it.old) {
       doc.setFontSize(11); const w = pdfNum(doc, it.old, X + 65.5, Y + 14.1);
@@ -1137,7 +1166,7 @@ async function buildPdf(labels) {
       pdfNum(doc, it.prix, X + 65.4, Y + 24.8);
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(34, 34, 34);
-    doc.text("XPF", X + 67.2, Y + 29.5, { align: "right" });
+    doc.text("XPF", X + 65.5, Y + 29.5, { align: "right" });
     // Code-barres ou mention « Code: »
     const bits = it.ean ? barcodeBits(it.ean) : null;
     doc.setTextColor(51, 51, 51);
@@ -1155,10 +1184,6 @@ async function buildPdf(labels) {
     }
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.6);
     doc.text(String(it.code || ""), X + 33.3, Y + 36.65);
-    // Trait de découpe
-    doc.setDrawColor(119, 119, 119); doc.setLineWidth(0.3); doc.setLineDashPattern([0.9, 0.6], 0);
-    doc.line(X + 2.4, Y + 38.85, X + 63.6, Y + 38.85);
-    doc.setLineDashPattern([], 0);
   });
   return doc.output("blob");
 }
@@ -1178,6 +1203,57 @@ $("btnPdf").onclick = async () => {
       await afterOutput("PDF enregistré.");
     }
   } finally { $("btnPdf").disabled = false; }
+};
+/* ---------- Calage : feuille de test superposable à une planche prédécoupée ---------- */
+function readShift() {
+  const v = id => { const n = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(n) ? Math.max(-10, Math.min(10, Math.round(n * 2) / 2)) : 0; };
+  SHIFT = { x: v("shiftX"), y: v("shiftY") }; LS.set("er_shift", SHIFT);
+  showShift();
+}
+const mmTxt = n => String(n).replace(".", ",");
+const showShift = () => { $("shiftX").value = mmTxt(SHIFT.x); $("shiftY").value = mmTxt(SHIFT.y); };
+showShift();
+document.querySelectorAll("[data-step]").forEach(btn => btn.onclick = () => {
+  const [id, d] = btn.dataset.step.split(":"), el = $(id);
+  el.value = (parseFloat(String(el.value).replace(",", ".")) || 0) + +d; readShift();
+});
+$("btnShiftSave").onclick = () => { readShift(); toast(`Calage enregistré : horizontal ${mmTxt(SHIFT.x)} mm, vertical ${mmTxt(SHIFT.y)} mm`); };
+function buildTestPdf() {
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.setProperties({ title: "Feuille de test calage" });
+  // Cadres = emplacements des étiquettes (avec le calage), zone imprimée en pointillé, croix au centre
+  for (let k = 0; k < PER_SHEET; k++) {
+    const X = GRID.x0 + (k % 3) * GRID.w + SHIFT.x, Y = GRID.y0 + Math.floor(k / 3) * GRID.h + SHIFT.y;
+    doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.25); doc.rect(X, Y, GRID.w, GRID.h);
+    doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.15); doc.setLineDashPattern([1, 1], 0);
+    doc.rect(X + 4.5, Y + 4.3, GRID.w - 9, 32.5); doc.setLineDashPattern([], 0);
+    const cx = X + GRID.w / 2, cy = Y + GRID.h / 2;
+    doc.setDrawColor(226, 85, 42); doc.setLineWidth(0.3);
+    doc.line(cx - 4, cy, cx + 4, cy); doc.line(cx, cy - 4, cx, cy + 4);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(120, 120, 120);
+    doc.text(String(k + 1), cx + 6, cy + 9);
+  }
+  // Règles de bord (non décalées) : le plus petit chiffre lisible = marge non imprimable de l'imprimante
+  doc.setFont("helvetica", "normal"); doc.setFontSize(5); doc.setTextColor(0, 0, 0); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.15);
+  for (let m = 1; m <= 8; m++) {
+    doc.line(100, m, 108, m); doc.text(String(m), 109, m + 0.6);                  // haut
+    doc.line(100, 297 - m, 108, 297 - m); doc.text(String(m), 109, 297 - m + 0.6); // bas
+    doc.line(m, 276, m, 284); doc.text(String(m), m - 0.6, 286.5);                 // gauche
+    doc.line(210 - m, 276, 210 - m, 284); doc.text(String(m), 210 - m - 0.6, 286.5); // droite
+  }
+  doc.setFontSize(8); doc.setTextColor(60, 60, 60);
+  doc.text([
+    "FEUILLE DE TEST - imprimer à 100 % (taille réelle, sans « ajuster à la page ») sur papier blanc.",
+    "Superposer à une planche prédécoupée vierge devant une fenêtre : chaque cadre noir doit tomber sur une étiquette.",
+    "Pointillés = zone imprimée. Règles 1 à 8 = distance au bord (mm) : les chiffres absents ne sont pas imprimables.",
+    `Calage utilisé : horizontal ${mmTxt(SHIFT.x)} mm, vertical ${mmTxt(SHIFT.y)} mm.`,
+  ], 14, 274, { lineHeightFactor: 1.35 });
+  return doc.output("blob");
+}
+$("btnTestPdf").onclick = async () => {
+  if (!window.jspdf) { toast("Module PDF non chargé : rechargez la page"); return; }
+  readShift();
+  if (await saveFile("feuille-de-test-calage.pdf", buildTestPdf())) toast("Feuille de test enregistrée : imprimez-la à 100 %", 3500);
 };
 $("btnPreviewBack").onclick = () => $("previewView").classList.add("hidden");
 $("btnPrint").onclick = () => window.print();

@@ -2,12 +2,14 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Gabarit étiquettes réglettes – A4 (70 × 39 mm)</title>
+<title>Gabarit étiquettes réglettes – A4 prédécoupé (70 × 38,5 mm)</title>
 <style>
   /* ===== Format physique =====
-     Étiquette : 70 mm × 39 mm
-     Planche   : A4 portrait, 3 colonnes × 7 rangées = 21 étiquettes
-     3 × 70 = 210 mm (pleine largeur) ; 7 × 39 = 273 mm → marges haut/bas de 12 mm */
+     Planche prédécoupée mesurée : A4 portrait, 3 colonnes × 7 rangées = 21 étiquettes
+     Colonnes : 70 mm (prédécoupes verticales relevées à 69 et 140 mm du bord gauche)
+     Rangées  : 1re prédécoupe à 39 mm du haut, puis pas de 38,5 mm → dernière à 270 mm,
+                bande perdue de 27 mm en bas. Grille : départ 0,5 mm, pas 38,5 mm.
+     Contenu tenu à ≥ 4,5 mm des bords de chaque étiquette (marge non imprimable). */
   @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: #8a8f98; }
@@ -15,24 +17,24 @@
 
   .sheet {
     width: 210mm; height: 297mm;
-    padding: 12mm 0;
+    padding: 0.5mm 0 0;
     margin: 8mm auto;
     background: #fff;
     display: grid;
     grid-template-columns: repeat(3, 70mm);
-    grid-auto-rows: 39mm;
+    grid-auto-rows: 38.5mm; align-content: start; overflow: hidden;
     box-shadow: 0 2mm 6mm rgba(0,0,0,.35);
     page-break-after: always;
   }
   .sheet:last-child { page-break-after: auto; }
 
-  .label { position: relative; width: 70mm; height: 39mm; overflow: hidden; }
+  .label { position: relative; width: 70mm; height: 38.5mm; overflow: hidden; }
   body.guides .label { outline: 0.1mm solid #cfd6e0; }
 
-  .logo { position: absolute; left: 7.3mm; top: 1.8mm; width: 52mm; height: 6.97mm; }
+  .logo { position: absolute; left: 13.15mm; top: 4.3mm; width: 40.3mm; height: 5.4mm; }
 
   .lib {
-    position: absolute; left: 3.4mm; top: 10.3mm; width: 38mm;
+    position: absolute; left: 4.5mm; top: 10.3mm; width: 37mm;
     font-size: 10pt; line-height: 1.2; text-transform: uppercase; color: #333;
     max-height: 2.45em; overflow: hidden;
   }
@@ -44,7 +46,7 @@
     position: absolute; right: 4.4mm; top: 16.9mm;
     font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -0.2pt; white-space: nowrap;
   }
-  .cur { position: absolute; right: 2.8mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
+  .cur { position: absolute; right: 4.5mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
 
   .barcode { position: absolute; left: 6.1mm; top: 25mm; }
   .ean  { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
@@ -52,7 +54,6 @@
   .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
   
 
-  .cut { position: absolute; left: 2.4mm; right: 6.4mm; bottom: 0; border-top: 0.3mm dashed #777; }
 
   .toolbar { text-align: center; padding: 4mm; font-size: 11pt; color: #fff; }
   .toolbar button { font-size: 11pt; padding: 1.5mm 4mm; margin: 0 1mm; cursor: pointer; }
@@ -68,7 +69,7 @@
 <body class="guides">
 
 <div class="toolbar">
-  Gabarit de validation – étiquettes 70 × 39 mm, 21 par planche A4.
+  Gabarit de validation – planche prédécoupée 3 × 7 (70 × 38,5 mm), 21 par A4.
   Imprimer à <b>100 %</b> (taille réelle, sans « ajuster à la page »).
   <button onclick="window.print()">Imprimer</button>
   <button onclick="document.body.classList.toggle('guides')">Contours on/off</button>
@@ -141,7 +142,6 @@ function labelHtml(it) {
     <div class="cur">XPF</div>
     ${bc ? `${bc}<div class="ean">${it.ean}</div>` : `<div class="code-lbl">Code:</div>`}
     <div class="code">${esc(it.code)}</div>
-    <div class="cut"></div>
   </div>`;
 }
 
