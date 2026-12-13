@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
+import { EXE } from './chrome.mjs';
 
 const FILE = process.argv[2];
-const EXE = process.env.CHROME || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
 const browser = await chromium.launch({ executablePath: EXE });
 const page = await browser.newPage();
 const errors = [];

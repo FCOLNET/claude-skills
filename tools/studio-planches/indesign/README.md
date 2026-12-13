@@ -2,8 +2,10 @@
 
 Produit un document InDesign (`.idml`) où chaque produit occupe un bloc déjà posé
 en grille : cadre photo, prix, désignation, référence, chacun à sa typographie.
-Destiné à être porté en JavaScript dans `studio-planches-vNN.html` une fois le
-format validé dans le vrai InDesign.
+Porté dans l'outil depuis la **V45** (« 🅰 Document InDesign (.idml) » dans le menu de
+livraison) : ce dossier garde le prototype Python et, surtout, les trois contrôles de
+conformité, qui restent le moyen le plus rapide d'examiner un `.idml` produit par
+l'outil sans ouvrir InDesign.
 
 ## Pourquoi un squelette
 
@@ -45,9 +47,20 @@ Réglée dans `TYPO`, en haut de `idml.py` :
 
 Le `F` du prix porte le style de caractère `Devise`, en exposant.
 
-## Ce qui reste à faire
+## Examiner un fichier produit par l'outil
 
-- Lier les photos (cadres `Rectangle` déjà posés, actuellement vides).
-- Reprendre la pagination composée dans la table de travail au lieu d'un simple
-  remplissage ligne par ligne.
-- Porter le tout en JavaScript dans l'outil.
+    python3 -I verif.py  <fichier.idml>
+    python3 -I apercu.py <fichier.idml> apercu.html
+
+Le prototype est resté en arrière de l'outil sur deux points — il ne lie pas les photos
+et ne lit pas la pagination de la table de travail, que la V45 fait toutes les deux.
+Les contrôles, eux, s'appliquent à n'importe quel `.idml`.
+
+## Deux pièges rencontrés
+
+- **Les entrées de dossier.** Un IDML produit par InDesign ne contient que des fichiers,
+  chemin complet dans le nom. JSZip ajoute d'office des entrées `Spreads/`, `XML/`… et
+  un lecteur qui parcourt l'archive s'arrête en tentant de les analyser comme du XML.
+- **GraphicBounds.** Pour une image, `Right` est sa largeur et `Bottom` sa hauteur, en
+  points ; l'échelle et la translation sont portées par l'`ItemTransform` de l'`Image`,
+  pas du `Rectangle` qui la contient.

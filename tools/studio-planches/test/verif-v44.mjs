@@ -1,7 +1,8 @@
 // V44 — la quantité disponible, lue dans le fichier source, va de la vignette aux exports.
 import { chromium } from 'playwright-core';
+import { EXE } from './chrome.mjs';
 const FICHIER = process.argv[2];
-const b = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const b = await chromium.launch({ executablePath: EXE });
 const p = await b.newPage({ viewport: { width: 1500, height: 1100 } });
 const errs = [];
 p.on('pageerror', e => errs.push('PAGEERROR: ' + e.message));

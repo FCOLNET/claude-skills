@@ -118,7 +118,9 @@ textes = []
 for n in sorted(noms):
     if n.startswith('Stories/'):
         textes += re.findall(r'<Content>([^<]*)</Content>', z.read(n).decode('utf-8'))
-ck('le contenu des 6 produits est present', len(textes) == 6 * 4, len(textes))
+# quatre fragments par produit : chiffre, devise, designation, reference
+ck('chaque bloc porte ses quatre fragments de texte',
+   len(textes) > 0 and len(textes) % 4 == 0, len(textes))
 print('      extrait :', textes[:8])
 
 print()

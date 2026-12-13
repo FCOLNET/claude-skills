@@ -1,12 +1,31 @@
 # Vérifications navigateur
 
-Rejoue les corrections du lot 1 dans un vrai navigateur (Chromium headless).
+Rejoue dans un vrai navigateur (Chromium headless) les correctifs de chaque version.
+Les suites s'exécutent toutes sur la **version courante** : elles servent de tests de
+non-régression cumulés.
 
 ```bash
 npm i playwright-core
-node verif-v12.mjs ../studio-planches-v12.html
+node verif-v45.mjs ../studio-planches-v45.html \
+     node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
-Adapter `executablePath` en tête de `verif-v12.mjs` au chemin local de Chromium.
-Les messages `ERR_TUNNEL_CONNECTION_FAILED` en fin de sortie sont attendus hors ligne :
-ce sont les quatre CDN (xlsx, jszip, jspdf, Google Fonts) que la page charge.
+Tout argument placé après le fichier de l'outil est injecté dans la page. C'est ainsi
+qu'on fournit `xlsx` et `jszip` en local : la page les charge normalement depuis un CDN,
+inaccessible hors ligne. Les messages `ERR_TUNNEL_CONNECTION_FAILED` en fin de sortie
+sont donc attendus — ce sont les quatre CDN (xlsx, jszip, jspdf, Google Fonts).
+
+Chromium est localisé par `chrome.mjs` : la variable d'environnement `CHROME` si elle est
+donnée, sinon `/opt/pw-browsers`, le cache Playwright, puis les navigateurs du système.
+Le chemin n'est plus codé en dur dans les suites — son numéro de version change avec la
+machine, et toutes tombaient d'un coup, en silence : un lancement raté ne produit aucun
+contrôle en échec, seulement aucun contrôle.
+
+Jouer toutes les suites :
+
+```bash
+for f in $(ls verif-v*.mjs | sort -t v -k3 -n); do
+  node "$f" ../studio-planches-v45.html \
+       node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
+done
+```

@@ -1,5 +1,57 @@
 # Studio Planches Contacts — journal des versions
 
+## V45 — un vrai document InDesign, pas un fichier de données
+
+La responsable communication compose chaque bloc à la main : elle retape le prix, la
+désignation et la référence, puis réapplique trois typographies. La fusion de données
+ne pouvait pas l'en dispenser, et c'est une propriété du format, pas un manque de
+l'outil : **le fichier de fusion est du texte nu, la mise en forme vient du gabarit
+InDesign**. Une fusion ne fait donc gagner que la frappe.
+
+Un IDML, lui, *est* un document InDesign. « 🅰 Document InDesign (.idml) » produit un
+dossier à transmettre : un bloc par produit — cadre photo, prix, désignation, référence —
+**déjà habillé et déjà lié à sa photo**, aux pages composées dans la table de travail.
+Il ne reste qu'à déplacer.
+
+**La typographie.** Prix en Hiragino Kaku Gothic Std W8 corps 24, le `F` en exposant via
+un style de caractère ; désignation en Arial Bold corps 8, affichée en capitales par le
+style et non dans la donnée ; référence en DIN Condensed corps 7, zéro de tête conservé.
+Le prix s'écrit `1690F` — ni espace de milliers, ni espace avant la devise. Les trois
+réglages sont modifiables dans l'outil et retenus d'une session à l'autre ; les styles
+sont chaînés, donc la touche Entrée fait passer du prix à la désignation puis à la
+référence. Modifier un style modifie tout le document.
+
+**La grille** suit le nombre de produits réellement posés sur la page : le découpage
+retenu est celui qui laisse le moins de cases vides au dernier rang. Le bloc est
+plafonné et ne s'étire pas pour remplir la page — trois produits ne doivent pas donner
+trois cadres d'une demi-page de haut.
+
+**Les photos** sont liées par des chemins relatifs, le document et le dossier `Images`
+voyageant ensemble. Elles sont ré-encodées à 1600 px : le canvas produit un JPEG sans
+métadonnée de résolution ni rotation EXIF, ce qui rend le calcul d'échelle fiable. Chaque
+image est **ajustée sans recadrage** — rien d'un produit ne doit être coupé. Pour
+l'impression finale, le dossier prod HD reste la source.
+
+**Comment le format a été obtenu.** Un IDML est une archive de quinze fichiers XML qui se
+référencent les uns les autres ; écrit de mémoire, il donne un fichier qu'InDesign refuse
+d'ouvrir sans dire pourquoi. Les ressources — designmap, préférences, nuancier, gabarit —
+sont donc reprises telles quelles d'un IDML réellement produit par InDesign et embarquées
+dans la page ; seuls les pages, les cadres, les textes et les styles sont régénérés. Un
+prototype a été soumis à la responsable communication avant le portage : **le fichier
+s'ouvre et les polices tombent juste**.
+
+Deux défauts trouvés par la mesure, pas par la relecture. Un prix sans chiffre — « — »,
+une cellule vide — ressortait « 0F », parce que le lecteur de nombre ne trouvait rien et
+renvoyait zéro. Et JSZip ajoutait dans l'archive des entrées de dossier qu'InDesign
+n'écrit jamais : une bibliothèque IDML tierce s'y arrêtait en tentant d'analyser
+« Spreads/ » comme un XML.
+
+**Vérifications.** Dix-neuf contrôles sur la V45, dont la relecture du paquet depuis
+l'archive produite et non depuis les variables du générateur. Au passage, les suites
+cherchent désormais Chromium au lieu de coder son chemin en dur : le numéro de version du
+navigateur change avec la machine, et toutes tombaient d'un coup — en silence, un
+lancement raté ne produisant aucun contrôle en échec, seulement aucun contrôle.
+
 ## V44 — la quantité disponible sur la planche
 
 La planche contact disait quoi et à quel prix, jamais **combien il en reste**. Or c'est

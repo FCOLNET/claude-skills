@@ -8,10 +8,11 @@ PDF / HTML / Excel / dossier prod HD.
 
 | Fichier | Rôle |
 |---|---|
-| `studio-planches-v44.html` | **version courante**, à utiliser |
+| `studio-planches-v45.html` | **version courante**, à utiliser |
 | `studio-planches-v11.html` | version d'origine, conservée comme référence |
 | `CHANGELOG.md` | ce qui a changé et pourquoi, version par version |
 | `test/` | vérifications automatisées (Chromium headless) |
+| `indesign/` | prototype du générateur IDML et ses contrôles de conformité |
 | `apercu-catalogue-web.png` | rendu du catalogue web généré, sur données d'exemple |
 
 Les versions 12 à 19 ont été retirées de l'arborescence ; elles restent accessibles dans
@@ -78,21 +79,29 @@ l'historique git.
      mode d'emploi — à transmettre à la personne qui fait la maquette. Les chemins y
      sont relatifs : elle décompresse où elle veut, sans accès au serveur. Les colonnes
      `PageCatalogue`, `PageDansPlanche` et `PositionDansPage` lui donnent la pagination
-     composée dans la table de travail.
+     composée dans la table de travail ;
+   - « 🅰 Document InDesign (.idml) » produit un **document InDesign complet** : un bloc
+     par produit, déjà à la bonne typographie et déjà lié à sa photo, aux pages de la
+     table de travail. C'est la voie à prendre quand la maquette est composée à la main :
+     la fusion ne transporte pas la mise en forme, un IDML si. Le document et le dossier
+     `Images` doivent rester côte à côte, les liens étant relatifs. Polices, corps et
+     nombre de colonnes sont réglables dans la fenêtre de génération.
 
 ## Vérifications
 
 ```bash
 cd test
 npm i playwright-core
-node verif-v44.mjs ../studio-planches-v44.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
+node verif-v45.mjs ../studio-planches-v45.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
 Chaque fichier `verif-*.mjs` couvre les correctifs de la version correspondante et
 s'exécute sur la version courante — ils servent de tests de non-régression cumulés.
-Adapter `executablePath` au chemin local de Chromium, ou passer la variable
-d'environnement `CHROME`. Certaines vérifications prennent un second argument : le
-chemin d'un `jszip.min.js` local, les CDN n'étant pas joignables hors ligne.
+Chromium est cherché automatiquement (`chrome.mjs`) : dans `/opt/pw-browsers`, dans le
+cache Playwright, puis parmi les navigateurs du système. La variable `CHROME` force un
+chemin précis. Tout argument placé après le fichier de l'outil est injecté dans la page :
+c'est ainsi qu'on fournit `xlsx` et `jszip` en local, les CDN n'étant pas joignables hors
+ligne.
 
 ## Plusieurs projets
 
@@ -130,6 +139,10 @@ Pour une mise de côté longue, ou un changement de machine, doubler par un
 - **Quatre CDN** (`xlsx`, `jszip`, `jspdf`, Google Fonts). Hors ligne ou derrière un
   filtrage réseau, la page s'ouvre mais l'import Excel échoue sans message. À embarquer
   dans le fichier si l'outil doit tourner en magasin.
+- **Polices InDesign.** Le document nomme les polices ; il ne les embarque pas. Si
+  « Hiragino Kaku Gothic Std » ou « DIN Condensed » ne sont pas installées sur le poste
+  qui ouvre le fichier, InDesign les signale manquantes. Les noms sont modifiables dans
+  la fenêtre de génération.
 - **`parseRemise` devine** : un nombre ≤ 100 sans devise est lu comme un pourcentage.
   Une remise saisie « 50 F » s'imprime « -50 % ».
 - **Navigateurs qui s'interposent.** Un navigateur « agent » ou une extension qui pilote

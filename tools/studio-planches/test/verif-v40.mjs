@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core';
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+import { EXE } from './chrome.mjs';
+const b = await chromium.launch({ executablePath: EXE });
 const p = await b.newPage({ viewport: { width: 1400, height: 1200 } });
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 p.on('dialog', d => d.accept());

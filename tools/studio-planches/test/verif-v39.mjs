@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core';
+import { EXE } from './chrome.mjs';
 const FICHIER = process.argv[2];
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const b = await chromium.launch({ executablePath: EXE });
 const errs = [];
 const ck = (n, ok, d) => console.log((ok ? '  OK   ' : '  ECHEC') + ' | ' + n + (ok ? '' : '  -> ' + d));
 

@@ -2,8 +2,9 @@
 // dire ce qu'il reçoit. On simule ici deux environnements hostiles qu'on ne peut pas
 // installer : un qui retient les événements en phase de bulle, un sans PointerEvent.
 import { chromium } from 'playwright-core';
+import { EXE } from './chrome.mjs';
 const FICHIER = process.argv[2];
-const b = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const b = await chromium.launch({ executablePath: EXE });
 const errs = [];
 const res = [];
 const ck = (n, ok, d) => { res.push(ok); console.log((ok ? '  OK   ' : '  ECHEC') + ' | ' + n + (ok ? '' : '  -> ' + d)); };
