@@ -238,8 +238,18 @@
         📄 Charger le fichier CSV
         <input type="file" id="fileInput" accept=".csv,.txt,text/csv,text/plain" class="hidden">
       </label>
-      <p class="muted" style="margin-bottom:0">Le fichier reste sur ce téléphone : il n'est envoyé nulle part.
-        Rechargez-le après chaque changement de prix.</p>
+      <p class="muted" style="margin-bottom:0">Les articles arrivent avec l'appli et se mettent à jour tout seuls
+        quand la direction diffuse une nouvelle version. Un fichier chargé ici reste sur cet appareil.</p>
+    </div>
+
+    <div class="card" id="shareCard">
+      <h2>Diffuser aux équipes</h2>
+      <p class="muted" style="margin-top:0">Après avoir chargé le nouveau CSV ci-dessus, préparez la mise à jour :
+        les téléphones des équipes recevront ces articles automatiquement, sans charger de fichier.</p>
+      <button class="btn block" id="btnShare">📦 Préparer la mise à jour pour les équipes</button>
+      <p class="muted" style="margin-bottom:0">Deux fichiers sont téléchargés : <b>etiquettes-npc-site.zip</b>
+        à déposer sur Cloudflare (Worker etiquettes-npc) et <b>etiquettes-manquantes.html</b>, la version locale
+        à envoyer par mail. Seuls le code, l'EAN, le libellé et les prix de vente sont inclus.</p>
     </div>
 
     <div class="card hidden" id="mappingCard">
@@ -344,6 +354,7 @@
 
 <script src="vendor/zxing-library-0.21.3.min.js"></script>
 <script src="vendor/jspdf-2.5.2.umd.min.js"></script>
+<!--ARTICLES-->
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -589,10 +600,32 @@ async function loadArticles() {
   try { meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || []; }
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
+  const b = await getBundle();
+  if (b && (!meta || b.date > meta.date)) meta = await installBundle(b);   // la base la plus récente l'emporte
   indexArticles();
   renderDbInfo(meta);
   return meta;
 }
+/* ---------- Base articles livrée avec l'appli (articles.json sur le site, ou embarquée dans le fichier unique) ---------- */
+const BUNDLE_COLS = ["code", "ean", "lib", "lib2", "prix", "promo"];
+async function getBundle() {
+  let b = window.ARTICLES_EMBARQUES || null;
+  if (!b && /^https?:$/.test(location.protocol)) {
+    try { const r = await fetch("articles.json", { cache: "no-cache" }); if (r.ok) b = await r.json(); } catch {}
+  }
+  return b && b.v === 1 && Array.isArray(b.rows) && b.rows.length ? b : null;
+}
+async function installBundle(b) {
+  ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach((k, i) => a[k] = r[i] ?? (k === "prix" || k === "promo" ? null : "")); return a; });
+  const meta = { name: b.name, date: b.date, count: ARTICLES.length, bundle: true };
+  try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); } catch {}
+  return meta;
+}
+function bundleOf(meta) {
+  return { v: 1, name: meta.name, date: meta.date, cols: BUNDLE_COLS,
+    rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)) };
+}
+let CUR_META = null;
 function renderDbInfo(meta) {
   if (!ARTICLES.length || !meta) {
     $("dbInfo").textContent = "Fichier articles absent";
@@ -602,7 +635,9 @@ function renderDbInfo(meta) {
   const d = new Date(meta.date);
   const when = d.toLocaleDateString("fr-FR") + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   $("dbInfo").innerHTML = `${fmt(ARTICLES.length)} articles<br>${d.toLocaleDateString("fr-FR")}`;
-  $("dataStatus").innerHTML = `<b>${esc(meta.name)}</b><br>${fmt(ARTICLES.length)} articles · chargé le ${when}`;
+  $("dataStatus").innerHTML = `<b>${esc(meta.name)}</b><br>${fmt(ARTICLES.length)} articles · ` +
+    (meta.bundle ? `fournis avec l'appli, mis à jour le ${when}` : `chargé le ${when}`);
+  CUR_META = meta;
 }
 
 /* ---------- Chargement du fichier et choix des colonnes ---------- */
@@ -655,6 +690,55 @@ $("btnSaveMapping").addEventListener("click", async () => {
   $("mappingCard").classList.add("hidden"); pending = null;
   toast(`${fmt(ARTICLES.length)} articles chargés`);
 });
+
+/* ---------- Mise à jour pour les équipes : zip Cloudflare + version locale, articles inclus ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {               // zip sans compression : [{ name, data: Uint8Array }]
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const d = new Date(), dosT = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+    dosD = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, dosT, 2], [12, dosD, 2], [14, crc, 4], [18, n, 4], [22, n, 4], [26, nm.length, 2], [28, 0, 2]]
+      .forEach(([o, v, l]) => l === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, dosT, 2], [14, dosD, 2], [16, crc, 4], [20, n, 4], [24, n, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+      .forEach(([o, v, l]) => l === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    parts.push(new Uint8Array(h.buffer), nm, f.data); central.push(new Uint8Array(c.buffer), nm);
+    off += 30 + nm.length + n;
+  }
+  const cdSize = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, cdSize, 4], [16, off, 4]]
+    .forEach(([o, v, l]) => l === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
+}
+const SITE_FILES = ["index.html", "sw.js", "manifest.webmanifest", "icon.svg",
+  "vendor/zxing-library-0.21.3.min.js", "vendor/jspdf-2.5.2.umd.min.js", "vendor/zxing-LICENSE.txt", "vendor/jspdf-LICENSE.txt"];
+$("btnShare").onclick = async () => {
+  if (!ARTICLES.length || !CUR_META) { toast("Chargez d'abord le CSV articles superviseur"); return; }
+  if (!/^https?:$/.test(location.protocol)) { toast("À faire depuis la version en ligne de l'appli (lien Cloudflare)", 4500); return; }
+  $("btnShare").disabled = true;
+  try {
+    const enc = new TextEncoder(), json = JSON.stringify(bundleOf(CUR_META));
+    const texts = {};
+    for (const f of SITE_FILES) { const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); texts[f] = await r.text(); }
+    const zip = makeZip([...SITE_FILES.map(f => ({ name: f, data: enc.encode(texts[f]) })), { name: "articles.json", data: enc.encode(json) }]);
+    // Version locale : un seul fichier, bibliothèques et articles intégrés
+    const END = "/script>";             // écrit en morceaux pour ne pas fermer ce script-ci
+    let html = texts["index.html"];
+    for (const f of SITE_FILES.filter(f => f.endsWith(".min.js")))
+      html = html.replace(`<script src="${f}"><${END}`, () => "<script>" + texts[f].replace(/<\/script/g, "<\\/script") + "<" + END);
+    html = html.replace('<link rel="manifest" href="manifest.webmanifest">\n', "")
+      .replace("<" + "!--ARTICLES--" + ">", () => "<script>window.ARTICLES_EMBARQUES=" + json.replace(/</g, "\\u003c") + ";<" + END);
+    const okZip = await saveFile("etiquettes-npc-site.zip", zip);
+    if (okZip) await new Promise(r => setTimeout(r, 800));
+    const okHtml = await saveFile("etiquettes-manquantes.html", new Blob([html], { type: "text/html" }));
+    if (okZip || okHtml) toast(`Mise à jour prête (${fmt(ARTICLES.length)} articles) : déposez le zip sur Cloudflare`, 5000);
+  } catch (e) { toast("Préparation impossible : rechargez la page et réessayez", 4000); }
+  finally { $("btnShare").disabled = false; }
+};
 
 /* =====================================================================
    Liste des étiquettes à éditer
@@ -1303,6 +1387,7 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show
 
 (async () => {
   renderBadge();
+  if (!/^https?:$/.test(location.protocol)) $("shareCard").classList.add("hidden");   // version locale : diffusion depuis le site seulement
   if (LS.get("er_scanmode", false)) setScanMode(true);
   const meta = await loadArticles();
   if (!meta) showView("data");

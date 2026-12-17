@@ -69,7 +69,15 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
 - Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
   protégé par Cloudflare Access (Zero Trust Free, équipe noumeapascher, production et préversions).
-  Mise à jour : redéposer le contenu du dossier `app/` sur le Worker etiquettes-npc.
+  Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc.
+- Base articles livrée avec l'appli : `articles.json` à côté de `index.html` sur le site (ou embarquée dans
+  `etiquettes-manquantes.html`), colonnes code, ean, lib, lib2, prix, promo uniquement. Au lancement, l'appli
+  l'installe si elle est plus récente que la base de l'appareil (la plus récente l'emporte, y compris un CSV chargé à la main).
+- Diffusion d'une mise à jour des prix : Articles → charger le nouveau CSV → « Préparer la mise à jour pour les
+  équipes » (depuis la version en ligne) → télécharge `etiquettes-npc-site.zip` (à déposer sur Cloudflare) et
+  `etiquettes-manquantes.html` (version locale avec articles).
+- Les données articles ne sont jamais versionnées : `app/articles.json` est ignoré par git, et la version
+  `etiquettes-manquantes.html` du dépôt est livrée sans articles.
 
 ## Fichiers
 - `gabarit-a4.html` : gabarit de validation, à ouvrir dans un navigateur puis imprimer.
