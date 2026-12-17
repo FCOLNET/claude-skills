@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8321f">
+<!-- iPhone / iPad : icône et mode plein écran une fois ajouté à l'écran d'accueil -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Étiquettes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Étiquettes manquantes</title>
 <style>
   :root {
@@ -1111,7 +1117,7 @@ function makeZip(files) {               // zip sans compression : [{ name, data:
     .forEach(([o, v, l]) => l === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
   return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
 }
-const SITE_FILES = ["index.html", "sw.js", "manifest.webmanifest", "icon.svg",
+const SITE_FILES = ["index.html", "sw.js", "manifest.webmanifest", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
   "vendor/zxing-library-0.21.3.min.js", "vendor/jspdf-2.5.2.umd.min.js", "vendor/zxing-LICENSE.txt", "vendor/jspdf-LICENSE.txt"];
 $("btnShare").onclick = async () => {
   if (!ARTICLES.length || !CUR_META) { toast("Chargez d'abord le CSV articles superviseur"); return; }
@@ -1119,9 +1125,13 @@ $("btnShare").onclick = async () => {
   $("btnShare").disabled = true;
   try {
     const enc = new TextEncoder(), json = JSON.stringify(bundleOf(CUR_META));
-    const texts = {};
-    for (const f of SITE_FILES) { const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); texts[f] = await r.text(); }
-    const zip = makeZip([...SITE_FILES.map(f => ({ name: f, data: enc.encode(texts[f]) })), { name: "articles.json", data: enc.encode(json) }]);
+    const bin = {}, texts = {}, dec = new TextDecoder();
+    for (const f of SITE_FILES) {
+      const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f);
+      bin[f] = new Uint8Array(await r.arrayBuffer());
+      if (/\.(html|js)$/.test(f)) texts[f] = dec.decode(bin[f]);
+    }
+    const zip = makeZip([...SITE_FILES.map(f => ({ name: f, data: bin[f] })), { name: "articles.json", data: enc.encode(json) }]);
     // Version locale : un seul fichier, bibliothèques et articles intégrés
     const END = "/script>";             // écrit en morceaux pour ne pas fermer ce script-ci
     let html = texts["index.html"];

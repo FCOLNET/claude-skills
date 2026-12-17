@@ -70,6 +70,9 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
   protégé par Cloudflare Access (Zero Trust Free, équipe noumeapascher, production et préversions).
   Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc.
+- Installation sur téléphone : même lien pour iPhone (Safari › Partager › « Sur l'écran d'accueil ») et Android
+  (Chrome › ⋮ › « Ajouter à l'écran d'accueil ») ; icônes PNG (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+  Fiche équipes avec QR code : `fiche-installation-telephone.pdf`.
 - Base articles livrée avec l'appli : `articles.json` à côté de `index.html` sur le site (ou embarquée dans
   `etiquettes-manquantes.html`), colonnes code, ean, lib, lib2, prix, promo uniquement. Au lancement, l'appli
   l'installe si elle est plus récente que la base de l'appareil (la plus récente l'emporte, y compris un CSV chargé à la main).

@@ -1,6 +1,6 @@
 // Hors-ligne : réseau d'abord (pour recevoir les mises à jour), cache sinon.
-const CACHE = "etiquettes-v5";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg", "vendor/zxing-library-0.21.3.min.js", "vendor/jspdf-2.5.2.umd.min.js"];
+const CACHE = "etiquettes-v6";
+const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "vendor/zxing-library-0.21.3.min.js", "vendor/jspdf-2.5.2.umd.min.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
