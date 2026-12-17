@@ -987,6 +987,7 @@ function stamp() {             // date locale pour les noms de fichiers
 function ask(msg, yes = "OK", no = "Annuler") {
   return new Promise(res => {
     $("askMsg").textContent = msg; $("askYes").textContent = yes; $("askNo").textContent = no;
+    $("askNo").classList.toggle("hidden", !no);          // sans libellé : simple message d'information
     $("askModal").classList.remove("hidden");
     const done = v => { $("askModal").classList.add("hidden"); $("askYes").onclick = $("askNo").onclick = null; res(v); };
     $("askYes").onclick = () => done(true); $("askNo").onclick = () => done(false);
@@ -1076,12 +1077,35 @@ const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {
 const LIVE_OK = !FRAMED && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
 $("btnLive").classList.toggle("hidden", !LIVE_OK);
 
+const CAM_HELP = {
+  bloque: "La caméra est bloquée pour cette appli.\n\n" +
+    "1. Dans Chrome, ouvrez le lien de l'appli, touchez l'icône à gauche de l'adresse (ou ⋮ › Infos sur le site) " +
+    "› Autorisations › Caméra › Autoriser.\n" +
+    "2. Si c'est déjà autorisé : Paramètres du téléphone › Applications › Chrome › Autorisations › Caméra › " +
+    "« Autoriser seulement si l'appli est en cours d'utilisation ».\n" +
+    "3. Fermez l'appli puis rouvrez-la.\n\nEn attendant, le scan par photo et la douchette fonctionnent.",
+  occupee: "La caméra est déjà utilisée par une autre appli (appareil photo, WhatsApp, visio…).\n\n" +
+    "Fermez cette appli puis réessayez. Sinon, redémarrez le téléphone.",
+  fichier: "La visée en continu ne marche pas dans la version fichier (HTML).\n\n" +
+    "Utilisez l'appli installée depuis le lien en ligne. Ici, le scan par photo et la douchette fonctionnent.",
+  absente: "Aucune caméra utilisable n'a été trouvée.\n\nLe scan par photo et la douchette restent disponibles.",
+};
 async function startCamera() {
+  if (location.protocol === "file:") { await ask(CAM_HELP.fichier, "Compris", ""); return; }
+  const want = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    try { stream = await navigator.mediaDevices.getUserMedia(want); }
+    catch (e) {              // caméra qui refuse ces réglages : on réessaie sans exigence
+      if (e && /Overconstrained|NotFound|NotReadable|Abort/.test(e.name)) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      else throw e;
+    }
   } catch (err) {
-    toast("Accès à la caméra refusé : utilisez le scan par photo", 4500); return;
+    const n = (err && err.name) || "";
+    const msg = /NotAllowed|Security|Permission/.test(n) ? CAM_HELP.bloque
+      : /NotReadable|TrackStart|Abort/.test(n) ? CAM_HELP.occupee
+      : /NotFound|DevicesNotFound|Overconstrained/.test(n) ? CAM_HELP.absente
+      : CAM_HELP.bloque + "\n\n(code : " + n + ")";
+    await ask(msg, "Compris", ""); return;
   }
   await initDecoder();
   video.srcObject = stream; await video.play();
