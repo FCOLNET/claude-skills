@@ -118,6 +118,12 @@
   .summary { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); }
 
   /* ---------- Fenêtre modale ---------- */
+  #gate { position: fixed; inset: 0; z-index: 100; background: var(--bg, #f4f2ef); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #gate .box { width: 100%; max-width: 380px; background: #fff; border-radius: 18px; padding: 26px 20px; box-shadow: 0 2px 10px rgba(0,0,0,.08); text-align: center; }
+  #gate .logo-g img { width: 230px; max-width: 80%; height: auto; }
+  #gate h2 { margin: 14px 0 4px; font-size: 19px; }
+  #gate input { width: 100%; font-size: 24px; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 16px 0 10px; padding: 12px; }
+  #gate .err { color: var(--err, #c0392b); min-height: 20px; font-size: 14px; margin-bottom: 8px; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
   .modal .sheet-ui {
     background: #fff; width: 100%; max-width: 640px; border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
@@ -252,6 +258,10 @@
       <h2>Diffuser aux équipes</h2>
       <p class="muted" style="margin-top:0">Après avoir chargé le nouveau CSV ci-dessus, préparez la mise à jour :
         les téléphones des équipes recevront ces articles automatiquement, sans charger de fichier.</p>
+      <table class="map"><tr><td>Code d'accès des équipes</td>
+        <td><input type="text" id="shareCode" autocapitalize="characters" autocomplete="off" spellcheck="false" style="width:100%;text-transform:uppercase"></td></tr></table>
+      <p class="muted" style="margin-top:6px">Les articles sont verrouillés avec ce code : sans lui, personne ne peut les lire.
+        Pour changer le code, saisissez-en un nouveau ici ; les téléphones le redemanderont.</p>
       <button class="btn block" id="btnShare">📦 Préparer la mise à jour pour les équipes</button>
       <p class="muted" style="margin-bottom:0">Deux fichiers sont téléchargés : <b>etiquettes-npc-site.zip</b>
         à déposer sur Cloudflare (Worker etiquettes-npc) et <b>etiquettes-manquantes.html</b>, la version locale
@@ -339,6 +349,17 @@
       <button class="btn grow" id="btnEditSave">Enregistrer</button>
     </div>
   </div>
+</div>
+
+<div id="gate" class="hidden">
+  <form class="box" id="gateForm" autocomplete="off">
+    <div class="logo-g" id="gateLogo"></div>
+    <h2>Étiquettes manquantes</h2>
+    <p class="muted" style="margin:0">Saisissez le code d'accès communiqué par la direction.</p>
+    <input type="text" id="gateCode" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Code d'accès" enterkeyhint="go">
+    <div class="err" id="gateErr"></div>
+    <button class="btn block" id="gateBtn" type="submit">Entrer</button>
+  </form>
 </div>
 
 <div class="modal hidden" id="askModal">
@@ -607,10 +628,57 @@ async function loadArticles() {
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
   const b = await getBundle();
-  if (b && (!meta || b.date > meta.date)) meta = await installBundle(b);   // la base la plus récente l'emporte
+  const newer = b && (!meta || bundleRev(b) > (meta.rev || meta.date));   // la base la plus récente l'emporte
+  if (b && b.v === 2) {
+    // Base verrouillée : code mémorisé sur l'appareil, redemandé s'il ne correspond plus (code changé)
+    const saved = LS.get("er_code", "");
+    if (newer || !saved) {
+      let data = saved ? await decryptBundle(b, saved).catch(() => null) : null;
+      if (!data) data = await askCode(b);
+      meta = newer ? await installBundle(data) : meta;
+    }
+  } else if (newer) meta = await installBundle(b);
   indexArticles();
   renderDbInfo(meta);
   return meta;
+}
+const bundleRev = b => b.rev || b.date;
+const normCode = c => String(c || "").trim().toUpperCase();
+const b64 = { enc: u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+  dec: t => Uint8Array.from(atob(t), c => c.charCodeAt(0)) };
+async function codeKey(code, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(normCode(code)), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function encryptBundle(plain, code) {          // plain = base v1 (en clair) → base v2 chiffrée AES-GCM
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 250000;
+  const key = await codeKey(code, salt, iter);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(plain))));
+  return { v: 2, name: plain.name, date: plain.date, rev: plain.rev, count: plain.rows.length,
+    enc: { alg: "PBKDF2-SHA256/AES-GCM", iter, salt: b64.enc(salt), iv: b64.enc(iv), data: b64.enc(ct) } };
+}
+async function decryptBundle(b, code) {             // rejette si le code est faux
+  const key = await codeKey(code, b64.dec(b.enc.salt), b.enc.iter);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.dec(b.enc.iv) }, key, b64.dec(b.enc.data));
+  const plain = JSON.parse(new TextDecoder().decode(pt));
+  plain.rev = b.rev; return plain;
+}
+function askCode(b) {                                // écran de code : ne se ferme qu'avec le bon code
+  return new Promise(res => {
+    $("gateLogo").innerHTML = document.getElementById("logo-tpl").innerHTML;
+    $("gate").classList.remove("hidden"); $("gateErr").textContent = ""; $("gateCode").value = "";
+    setTimeout(() => $("gateCode").focus(), 100);
+    $("gateForm").onsubmit = async e => {
+      e.preventDefault();
+      const code = normCode($("gateCode").value); if (!code) return;
+      $("gateBtn").disabled = true; $("gateErr").textContent = ""; $("gateBtn").textContent = "Vérification…";
+      try {
+        const data = await decryptBundle(b, code);
+        LS.set("er_code", code); $("gate").classList.add("hidden"); res(data);
+      } catch { $("gateErr").textContent = "Code incorrect"; $("gateCode").select(); }
+      finally { $("gateBtn").disabled = false; $("gateBtn").textContent = "Entrer"; }
+    };
+  });
 }
 /* ---------- Base articles livrée avec l'appli (articles.json sur le site, ou embarquée dans le fichier unique) ---------- */
 const BUNDLE_COLS = ["code", "ean", "lib", "lib2", "prix", "promo"];
@@ -619,16 +687,17 @@ async function getBundle() {
   if (!b && /^https?:$/.test(location.protocol)) {
     try { const r = await fetch("articles.json", { cache: "no-cache" }); if (r.ok) b = await r.json(); } catch {}
   }
-  return b && b.v === 1 && Array.isArray(b.rows) && b.rows.length ? b : null;
+  if (b && b.v === 1 && Array.isArray(b.rows) && b.rows.length) return b;
+  return b && b.v === 2 && b.enc && b.enc.data ? b : null;
 }
 async function installBundle(b) {
   ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach((k, i) => a[k] = r[i] ?? (k === "prix" || k === "promo" ? null : "")); return a; });
-  const meta = { name: b.name, date: b.date, count: ARTICLES.length, bundle: true };
+  const meta = { name: b.name, date: b.date, rev: bundleRev(b), count: ARTICLES.length, bundle: true };
   try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); } catch {}
   return meta;
 }
 function bundleOf(meta) {
-  return { v: 1, name: meta.name, date: meta.date, cols: BUNDLE_COLS,
+  return { v: 1, name: meta.name, date: meta.date, rev: Date.now(), cols: BUNDLE_COLS,
     rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)) };
 }
 let CUR_META = null;
@@ -725,9 +794,12 @@ const SITE_FILES = ["index.html", "sw.js", "manifest.webmanifest", "icon.svg", "
 $("btnShare").onclick = async () => {
   if (!ARTICLES.length || !CUR_META) { toast("Chargez d'abord le CSV articles superviseur"); return; }
   if (!/^https?:$/.test(location.protocol)) { toast("À faire depuis la version en ligne de l'appli (lien Cloudflare)", 4500); return; }
+  const code = normCode($("shareCode").value);
+  if (code.length < 4) { toast("Saisissez un code d'accès d'au moins 4 caractères"); $("shareCode").focus(); return; }
   $("btnShare").disabled = true;
   try {
-    const enc = new TextEncoder(), json = JSON.stringify(bundleOf(CUR_META));
+    LS.set("er_code", code);
+    const enc = new TextEncoder(), json = JSON.stringify(await encryptBundle(bundleOf(CUR_META), code));
     const bin = {}, texts = {}, dec = new TextDecoder();
     for (const f of SITE_FILES) {
       const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f);
@@ -1423,6 +1495,7 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show
 (async () => {
   renderBadge();
   if (!/^https?:$/.test(location.protocol)) $("shareCard").classList.add("hidden");   // version locale : diffusion depuis le site seulement
+  $("shareCode").value = LS.get("er_code", "");
   if (LS.get("er_scanmode", false)) setScanMode(true);
   const meta = await loadArticles();
   if (!meta) showView("data");

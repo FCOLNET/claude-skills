@@ -68,8 +68,14 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 ## Points ouverts
 - Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
 - Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
-  protégé par Cloudflare Access (Zero Trust Free, équipe noumeapascher, production et préversions).
-  Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc.
+  Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc (« New deployment »).
+- Accès : écran de code dans l'appli (code partagé fixé par la direction, majuscules/minuscules indifférentes,
+  saisi une seule fois par appareil, gardé dans `er_code`). La base articles diffusée (`articles.json` ou
+  embarquée) est chiffrée avec ce code (format v2 : PBKDF2-SHA256 250 000 itérations, AES-GCM) ; sans le code,
+  seuls les fichiers de l'appli sont lisibles, pas les articles. Cloudflare Access (e-mail @smrc.nc + code
+  reçu par mail) n'est plus nécessaire et doit être désactivé une fois cette version déposée.
+- Changer le code : saisir le nouveau code dans « Préparer la mise à jour pour les équipes », redéposer le zip ;
+  chaque appareil redemande le code au lancement suivant.
 - Installation sur téléphone : même lien pour iPhone (Safari › Partager › « Sur l'écran d'accueil ») et Android
   (Chrome › ⋮ › « Ajouter à l'écran d'accueil ») ; icônes PNG (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
   Fiche équipes avec QR code : `fiche-installation-telephone.pdf`.
