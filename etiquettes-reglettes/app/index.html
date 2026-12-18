@@ -1386,7 +1386,8 @@ window.addEventListener("afterprint", () => {
 $("btnExport").onclick = async () => {
   if (!LIST.length) { toast("La liste est vide"); return; }
   const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite"].join(";")]
-    .concat(LIST.map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty].join(";")));
+    // ordre de scan (1er scanné en 1re ligne) : l'import relit le fichier dans ce même ordre
+    .concat(LIST.slice().reverse().map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty].join(";")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
   if (await saveFile(`etiquettes-${stamp()}.csv`, blob)) toast("Liste exportée");
 };
