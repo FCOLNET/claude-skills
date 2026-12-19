@@ -168,13 +168,26 @@
     position: absolute; left: 4.5mm; top: 10.3mm; width: 37mm;
     font-size: 10pt; line-height: 1.2; text-transform: uppercase; color: #333; max-height: 2.45em; overflow: hidden;
   }
+  .label .lib .cut1 { float: right; width: 0; height: 1.2em; }
+  .label .lib .cut2 { float: right; clear: right; width: 7mm; height: 1.2em; }
   .label .old { position: absolute; right: 4.5mm; top: 10.9mm; font-size: 11pt; color: #333; text-decoration: line-through; text-decoration-thickness: .25mm; }
-  .label .price { position: absolute; right: 4.4mm; top: 16.9mm; font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -.2pt; white-space: nowrap; }
-  .label .cur { position: absolute; right: 4.5mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
+  /* rectangle jaune derrière le prix (comme les étiquettes du magasin), tenu à 4,2 mm du bord */
+  .label .ybox { position: absolute; left: 35.6mm; top: 15.8mm; width: 30.2mm; height: 15.6mm; }
+  .label .price { position: absolute; right: 5.5mm; top: 16.9mm; font-size: 25.5pt; font-weight: 700; color: #7b1e14; letter-spacing: -.2pt; white-space: nowrap; }
+  .label .cur { position: absolute; right: 5.4mm; top: 27.1mm; font-size: 8.5pt; font-weight: 700; color: #222; }
   .label .barcode { position: absolute; left: 6.1mm; top: 25mm; }
   .label .ean { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
   .label .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
+  .label .um { position: absolute; right: 4.6mm; top: 32.35mm; font-size: 6.5pt; line-height: 1; color: #333; white-space: nowrap; }
   .label .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
+
+  .a5sheet { display: block; background: #fff; margin: 0 auto; }
+  .fmtsel { display: flex; gap: 6px; margin: 2px 0 12px; }
+  .fmtsel button { flex: 1; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 2px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.2; }
+  .fmtsel button svg { display: block; margin: 0 auto 4px; }
+  .fmtsel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
+  .umsugg { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .umsugg button { border: 0; background: none; color: var(--brand); font-weight: 600; padding: 2px 4px; font-size: 13px; }
 
   @page { size: A4 portrait; margin: 0; }
   @media print {
@@ -186,6 +199,8 @@
     .sheet-scale { width: auto !important; height: auto !important; margin: 0; }
     .sheet { transform: none !important; break-after: page; }
     .sheet-scale:last-child .sheet { break-after: auto; }
+    .a5sheet { break-after: page; }
+    .sheet-scale:last-child .a5sheet { break-after: auto; }
   }
 </style>
 </head>
@@ -342,6 +357,9 @@
       <div><label class="f">Code-barres EAN</label><input type="text" id="fEan" inputmode="numeric" autocomplete="off"></div>
       <div><label class="f">Code article</label><input type="text" id="fCode" inputmode="numeric" autocomplete="off"></div>
     </div>
+    <label class="f">Contenance, pour afficher le prix au kg ou au litre (facultatif)</label>
+    <input type="text" id="fUm" autocomplete="off" placeholder="ex. 500 g · 1,5 L · 75 cl · 4 x 125 g">
+    <div class="umsugg hidden" id="umSugg"></div>
     <label class="f">Nombre d'étiquettes</label>
     <input type="number" id="fQty" inputmode="numeric" min="1" step="1" value="1">
     <div class="row" style="margin-top:16px">
@@ -830,6 +848,40 @@ const saveList = () => { LS.set("er_list", LIST); renderBadge(); };
 const keyOf = a => (a.ean ? "E" + stripZeros(a.ean) : "C" + (a.code || a.lib));
 const labelPrice = a => (a.promo ? { big: a.promo, old: a.prix } : { big: a.prix, old: a.old || null });
 
+/* ---------- Contenance → prix au kg / au litre (saisie par l'équipe, jamais déduite automatiquement) ---------- */
+const UM_UNITS = { kg: [1, "kg", "kg"], g: [0.001, "kg", "g"], gr: [0.001, "kg", "g"], mg: [1e-6, "kg", "mg"],
+  l: [1, "L", "L"], lt: [1, "L", "L"], ltr: [1, "L", "L"], cl: [0.01, "L", "cl"], ml: [0.001, "L", "ml"] };
+function parseUm(v) {                 // "500 g" → { q: 0.5, u: "kg", t: "500 g" } ; "" → null ; incompris → undefined
+  const s = String(v ?? "").trim().toLowerCase().replace(/,/g, ".").replace(/\s+/g, " ");
+  if (!s) return null;
+  const m = s.match(/^(?:(\d+)\s*[x×*]\s*)?(\d+(?:\.\d+)?)\s*(kg|gr|g|mg|ltr|lt|l|cl|ml)\.?$/);
+  if (!m) return undefined;
+  const [f, u, show] = UM_UNITS[m[3]], q = (m[1] ? +m[1] : 1) * +m[2] * f;
+  if (!(q > 0)) return undefined;
+  return { q, u, t: (m[1] ? m[1] + " x " : "") + m[2].replace(".", ",") + " " + show };
+}
+function umFromLib(lib) {             // simple suggestion proposée à l'équipe dans la fiche article
+  const m = String(lib || "").toUpperCase().match(/(?:(\d+)\s*[X×*]\s*)?(\d+(?:[.,]\d+)?)\s*(KG|GR|G|ML|CL|LTR|LT|L)\b/);
+  return m ? parseUm((m[1] ? m[1] + " x " : "") + m[2] + " " + m[3]) : null;
+}
+const umPrice = it => (it.um && it.prix != null ? Math.round(it.prix / it.um.q) : null);
+const umText = it => { const p = umPrice(it); return p == null ? "" : `${fmt(p)} XPF ${it.um.u === "kg" ? "le kg" : "le litre"}`; };
+let UM_MEMO = LS.get("er_um", {});    // contenances déjà saisies, par article : resservent au prochain scan
+const memoUm = (key, um) => { if (um) UM_MEMO[key] = um; else delete UM_MEMO[key]; LS.set("er_um", UM_MEMO); };
+
+/* ---------- Type d'impression ---------- */
+const FORMATS = {
+  reglette: { nom: "Réglettes", per: 21, mot: ["étiquette", "étiquettes"] },
+  a5p: { nom: "A5 portrait", per: 2, mot: ["affichette A5", "affichettes A5"] },
+  a5l: { nom: "A5 paysage", per: 2, mot: ["affichette A5", "affichettes A5"] },
+};
+let FORMAT = FORMATS[LS.get("er_format", "reglette")] ? LS.get("er_format", "reglette") : "reglette";
+const ICO = {
+  reglette: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="1" y="1" width="32" height="20" rx="2" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="16" y="7" width="14" height="9" rx="1" fill="#ffd600"/><path d="M4 6h9M4 9h7M4 14h8" stroke="currentColor" stroke-width="1.5"/></svg>',
+  a5p: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="2" y="1" width="14" height="20" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="18" y="1" width="14" height="20" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M5 6h8M21 6h8M5 13h8M21 13h8" stroke="currentColor" stroke-width="2.5"/></svg>',
+  a5l: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="7" y="1" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="7" y="11.5" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M11 6h12M11 16.5h12" stroke="currentColor" stroke-width="2.5"/></svg>',
+};
+
 function addToList(a, qty = 1, manual = false) {
   const k = keyOf(a);
   const ex = LIST.find(x => x.key === k);
@@ -837,7 +889,7 @@ function addToList(a, qty = 1, manual = false) {
   const lp = labelPrice(a);
   const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: k,
     ean: a.ean || "", code: a.code || "", lib: a.lib2 ? a.lib + "\n" + a.lib2 : (a.lib || ""),
-    prix: lp.big, old: lp.old, qty, manual };
+    prix: lp.big, old: lp.old, qty, manual, um: a.um || UM_MEMO[k] || null };
   LIST.unshift(item); saveList();
   return { item, dup: false };
 }
@@ -848,7 +900,7 @@ function renderBadge() {
 }
 
 function renderList() {
-  const n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / PER_SHEET);
+  const F = FORMATS[FORMAT], n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / F.per);
   if (!LIST.length) {
     $("listCard").innerHTML = `<p class="muted" style="margin:0">Aucune étiquette pour l'instant. Scannez les produits sans étiquette en rayon.</p>`;
     $("listSummary").classList.add("hidden");
@@ -859,19 +911,25 @@ function renderList() {
     <div class="item" data-id="${x.id}">
       <div class="info" data-act="edit">
         <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}</div>
-        <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}</div>
+        <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}${x.um ? " · " + esc(x.um.t) + " → " + esc(umText(x)) : ""}</div>
       </div>
       <div class="p">${x.old ? `<span class="old" style="text-decoration:line-through;color:var(--muted);font-weight:400;font-size:12px">${fmt(x.old)}</span> ` : ""}${x.prix != null ? fmt(x.prix) : "—"}</div>
       <div class="qty"><button data-act="minus">−</button><span>${x.qty}</span><button data-act="plus">+</button></div>
     </div>`).join("");
-  const free = sheets * PER_SHEET - n;
+  const free = sheets * F.per - n;
   $("listSummary").innerHTML = `
+    <div class="muted" style="font-size:13px;margin-bottom:6px">Type d'impression</div>
+    <div class="fmtsel" id="fmtSel">${Object.keys(FORMATS).map(f => `<button data-f="${f}" class="${f === FORMAT ? "on" : ""}">${ICO[f]}${FORMATS[f].nom}</button>`).join("")}</div>
     <div class="row" style="margin-bottom:10px">
-      <div class="grow"><b>${n} étiquette${n > 1 ? "s" : ""}</b> · ${sheets} feuille${sheets > 1 ? "s" : ""} A4
-        <div class="muted">${free ? free + " case" + (free > 1 ? "s" : "") + " libre" + (free > 1 ? "s" : "") + " sur la dernière feuille" : "Feuilles complètes"}</div></div>
+      <div class="grow"><b>${n} ${F.mot[n > 1 ? 1 : 0]}</b> · ${sheets} feuille${sheets > 1 ? "s" : ""} A4
+        <div class="muted">${FORMAT === "reglette"
+          ? (free ? free + " case" + (free > 1 ? "s" : "") + " libre" + (free > 1 ? "s" : "") + " sur la dernière feuille" : "Feuilles complètes")
+          : "2 affichettes A5 par feuille A4, à couper au milieu"}</div></div>
       <button class="btn danger" id="btnClear">Vider</button>
     </div>
-    <button class="btn block" id="btnPreview">Aperçu et impression</button>`;
+    <button class="btn block" id="btnPreview">Aperçu et impression</button>
+    <div class="muted" style="font-size:12px;margin-top:8px">Prix au kg ou au litre : touchez l'article et saisissez sa contenance.</div>`;
+  $("fmtSel").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; FORMAT = b.dataset.f; LS.set("er_format", FORMAT); renderList(); };
   $("btnClear").onclick = async () => { if (await ask("Vider toute la liste ?", "Vider")) { LIST = []; saveList(); renderList(); } };
   $("btnPreview").onclick = openPreview;
 }
@@ -898,9 +956,22 @@ function openEdit(item, preset = {}) {
   $("fEan").value = item ? item.ean : (preset.ean || "");
   $("fCode").value = item ? item.code : (preset.code || "");
   $("fQty").value = item ? item.qty : 1;
+  $("fUm").value = item && item.um ? item.um.t : "";
+  showUmSugg();
   $("editModal").classList.remove("hidden");
   setTimeout(() => (item && item.prix == null ? $("fPrix") : item ? $("fPrix") : $("fLib")).focus(), 50);
 }
+function showUmSugg() {
+  const sg = umFromLib($("fLib").value), box = $("umSugg");
+  const show = sg && !$("fUm").value.trim();
+  box.classList.toggle("hidden", !show);
+  if (show) {
+    box.innerHTML = `D'après le libellé : <b>${esc(sg.t)}</b> <button type="button">Utiliser</button> <span style="font-size:12px">(à vérifier : contenance du produit, pas taille du contenant)</span>`;
+    box.querySelector("button").onclick = () => { $("fUm").value = sg.t; showUmSugg(); };
+  }
+}
+$("fUm").addEventListener("input", showUmSugg);
+$("fLib").addEventListener("input", showUmSugg);
 $("btnEditCancel").onclick = () => $("editModal").classList.add("hidden");
 $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") $("editModal").classList.add("hidden"); });
 $("btnEditSave").onclick = () => {
@@ -911,10 +982,13 @@ $("btnEditSave").onclick = () => {
   const qty = Math.max(1, parseInt($("fQty").value, 10) || 1);
   if (!lib || prix == null) { toast("Libellé et prix obligatoires"); return; }
   if (ean && !validEan(ean)) { toast("Code-barres invalide (clé de contrôle)"); return; }
+  const um = parseUm($("fUm").value);
+  if (um === undefined) { toast("Contenance non comprise : écrivez par ex. 500 g, 1,5 L ou 75 cl", 3500); $("fUm").focus(); return; }
+  memoUm(keyOf({ ean, code, lib }), um);
   if (editing) {
-    Object.assign(editing, { lib, prix, old, ean, code, qty, key: keyOf({ ean, code, lib }) });
+    Object.assign(editing, { lib, prix, old, ean, code, qty, um, key: keyOf({ ean, code, lib }) });
   } else {
-    const r = addToList({ ean, code, lib, prix, old }, qty, true);
+    const r = addToList({ ean, code, lib, prix, old, um }, qty, true);
     if (r.dup) { toast("Déjà dans la liste"); }
   }
   saveList(); renderList();
@@ -1241,12 +1315,14 @@ function labelHtml(it) {
   const bc = it.ean ? barcodeSvg(it.ean) : null;
   return `<div class="label">
     ${logoSvg}
-    <div class="lib">${esc(it.lib).replace(/\n/g, "<br>")}</div>
+    <div class="lib"><i class="cut1"></i><i class="cut2"></i>${esc(it.lib).replace(/\n/g, "<br>")}</div>
     ${it.old ? `<div class="old">${fmt(it.old)}</div>` : ""}
+    <svg class="ybox" viewBox="0 0 30.2 15.6"><rect width="30.2" height="15.6" rx="1.2" fill="#ffd600"/></svg>
     <div class="price">${it.prix != null ? fmt(it.prix) : ""}</div>
     <div class="cur">XPF</div>
     ${bc ? `${bc}<div class="ean">${esc(toEan13(it.ean))}</div>` : `<div class="code-lbl">Code:</div>`}
     <div class="code">${esc(it.code)}</div>
+    ${it.um && it.prix != null ? `<div class="um">${esc(umText(it))}</div>` : ""}
   </div>`;
 }
 function fit(el, minPt) {
@@ -1254,7 +1330,7 @@ function fit(el, minPt) {
   while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > minPt) { pt -= 0.5; el.style.fontSize = pt + "pt"; }
 }
 function fitPrice(el) {        // prix très long : on réduit pour ne pas mordre sur le libellé
-  const maxW = 40 * 3.7795;    // 40 mm en px
+  const maxW = 27 * 3.7795;    // 27 mm en px : reste dans le rectangle jaune
   let pt = 25.5;
   while (el.getBoundingClientRect().width / currentScale > maxW && pt > 14) { pt -= 1; el.style.fontSize = pt + "pt"; }
 }
@@ -1265,6 +1341,8 @@ async function openPreview() {
   if (sansPrix && !(await ask(`${sansPrix} étiquette${sansPrix > 1 ? "s n'ont" : " n'a"} pas de prix : la case prix restera vide. Continuer quand même ?`, "Continuer"))) return;
   const labels = labelsToPrint();
   const wrap = $("sheetsWrap"); wrap.innerHTML = "";
+  setPageStyle();
+  if (FORMAT !== "reglette") return openPreviewA5(labels);
   const pxPerMm = 3.7795, sheetW = 210 * pxPerMm, sheetH = 297 * pxPerMm;
   currentScale = Math.min(1, (window.innerWidth - 16) / sheetW);
   for (let i = 0; i < labels.length; i += PER_SHEET) {
@@ -1277,10 +1355,35 @@ async function openPreview() {
   $("previewView").classList.remove("hidden");
   wrap.querySelectorAll(".lib").forEach(el => fit(el, 7));
   wrap.querySelectorAll(".price").forEach(fitPrice);
-  const n = labels.length, s = Math.ceil(n / PER_SHEET);
-  $("previewInfo").innerHTML = `${n} étiquette${n > 1 ? "s" : ""}<br>${s} feuille${s > 1 ? "s" : ""}`;
+  previewDone(labels.length);
+}
+function previewDone(n) {
+  const F = FORMATS[FORMAT], s = Math.ceil(n / F.per);
+  $("previewInfo").innerHTML = (FORMAT === "reglette" ? `${n} étiquette${n > 1 ? "s" : ""}` : `${n} × ${F.nom}`) + `<br>${s} feuille${s > 1 ? "s" : ""}`;
   $("btnPrint").classList.toggle("hidden", FRAMED);
   if (scanning) stopCamera();
+}
+// Orientation de la feuille à l'impression depuis le navigateur (A5 portrait = 2 A5 sur un A4 couché)
+function setPageStyle() {
+  let st = $("pageStyle");
+  if (!st) { st = document.createElement("style"); st.id = "pageStyle"; document.head.appendChild(st); }
+  const land = FORMAT === "a5p";
+  st.textContent = `@page { size: A4 ${land ? "landscape" : "portrait"}; margin: 0; }
+    @media print { .a5sheet { width: ${land ? 297 : 210}mm !important; height: ${land ? 210 : 297}mm !important; } }`;
+}
+function openPreviewA5(labels) {
+  const kind = A5[FORMAT], pxPerMm = 3.7795;
+  const scale = Math.min(1, (window.innerWidth - 16) / (kind.sw * pxPerMm));
+  const date = new Date().toLocaleDateString("fr-FR");
+  let html = "";
+  for (let i = 0; i < labels.length; i += 2) {
+    const d = new SvgDoc();
+    drawA5Sheet(d, labels.slice(i, i + 2), date);
+    html += `<div class="sheet-scale" style="width:${kind.sw * pxPerMm * scale}px">${d.svg(kind.sw, kind.sh, scale * pxPerMm)}</div>`;
+  }
+  $("sheetsWrap").innerHTML = html;
+  $("previewView").classList.remove("hidden");
+  previewDone(labels.length);
 }
 
 /* ---------- PDF vectoriel, mêmes cotes que le gabarit (mm) ---------- */
@@ -1318,6 +1421,16 @@ function pdfNum(doc, n, xRight, y) {
   }
   return xRight - x;
 }
+// Libellé de réglette : 1re ligne sur 37 mm, lignes suivantes sur 30 mm (elles passent à côté du rectangle jaune)
+function splitLib(doc, parts) {
+  const out = [];
+  for (const p of parts) {
+    let rest = p;
+    if (!out.length) { const l = doc.splitTextToSize(rest, 37); out.push(l[0] || ""); rest = l.slice(1).join(" "); }
+    if (rest) out.push(...doc.splitTextToSize(rest, 30));
+  }
+  return out;
+}
 async function buildPdf(labels) {
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
   doc.setProperties({ title: "Étiquettes manquantes " + stamp() });
@@ -1338,7 +1451,7 @@ async function buildPdf(labels) {
     let size = 10, lines = [];
     for (; size >= 7; size -= 0.5) {
       doc.setFontSize(size);
-      lines = parts.flatMap(p => doc.splitTextToSize(p, 37));
+      lines = splitLib(doc, parts);
       if (lines.length <= 2) break;
     }
     const em = size * PT, base1 = Y + 10.9 + 0.718 * em;
@@ -1348,15 +1461,22 @@ async function buildPdf(labels) {
       doc.setFontSize(11); const w = pdfNum(doc, it.old, X + 65.5, Y + 14.1);
       doc.setDrawColor(51, 51, 51); doc.setLineWidth(0.25); doc.line(X + 65.5 - w, Y + 12.8, X + 65.5, Y + 12.8);
     }
+    // Rectangle jaune derrière le prix
+    doc.setFillColor(255, 214, 0); doc.roundedRect(X + 35.6, Y + 15.8, 30.2, 15.6, 1.2, 1.2, "F");
     // Prix
     if (it.prix != null) {
       doc.setFont("helvetica", "bold"); doc.setTextColor(123, 30, 20);
       let ps = 25.5; doc.setFontSize(ps);
-      while (doc.getTextWidth(fmt(it.prix).replace(/\u202F/g, " ")) > 40 && ps > 14) { ps -= 1; doc.setFontSize(ps); }
-      pdfNum(doc, it.prix, X + 65.4, Y + 24.8);
+      while (doc.getTextWidth(fmt(it.prix).replace(/\u202F/g, " ")) > 27 && ps > 14) { ps -= 1; doc.setFontSize(ps); }
+      pdfNum(doc, it.prix, X + 64.5, Y + 24.8);
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(34, 34, 34);
-    doc.text("XPF", X + 65.5, Y + 29.5, { align: "right" });
+    doc.text("XPF", X + 64.6, Y + 29.5, { align: "right" });
+    // Prix au kg / au litre
+    if (it.um && it.prix != null) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(51, 51, 51);
+      doc.text(pdfTxt(umText(it)), X + 65.4, Y + 34.3, { align: "right" });
+    }
     // Code-barres ou mention « Code: »
     const bits = it.ean ? barcodeBits(it.ean) : null;
     doc.setTextColor(51, 51, 51);
@@ -1377,6 +1497,166 @@ async function buildPdf(labels) {
   });
   return doc.output("blob");
 }
+const pdfTxt = s => String(s).replace(/\u202F/g, " ");
+
+/* =====================================================================
+   Affichettes A5 (podiums, têtes de gondole) : 2 par feuille A4, papier ordinaire.
+   Le même dessin sert au PDF (jsPDF) et à l'aperçu (SvgDoc imite les fonctions jsPDF utilisées).
+   ===================================================================== */
+const A5 = {
+  a5p: { orient: "landscape", sw: 297, sh: 210 },   // 2 A5 portrait côte à côte
+  a5l: { orient: "portrait", sw: 210, sh: 297 },    // 2 A5 paysage l'un sous l'autre
+};
+const A5_RED = [200, 50, 31], A5_DARK = [123, 30, 20];
+function a5Barcode(doc, it, x, y, mod, h, fs, yTxt) {
+  const bits = it.ean ? barcodeBits(it.ean) : null;
+  if (!bits) return;
+  doc.setFillColor(0, 0, 0);
+  for (let i = 0; i < bits.length;) {
+    if (bits[i] === "1") { let w = 1; while (bits[i + w] === "1") w++; doc.rect(x + i * mod, y, w * mod, h, "F"); i += w; }
+    else i++;
+  }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(fs); doc.setTextColor(80, 80, 80);
+  doc.text(toEan13(it.ean), x, yTxt, { charSpace: 0.3 });
+}
+function a5Lib(doc, it, cx, width, maxLines, big, small, top, zoneH, lead) {
+  doc.setFont("helvetica", "bold"); doc.setTextColor(34, 34, 34);
+  const parts = String(it.lib || "").toUpperCase().split("\n");
+  let size = big, lines = [];
+  for (; size >= small; size -= 1) {
+    doc.setFontSize(size);
+    lines = parts.flatMap(p => doc.splitTextToSize(p, width));
+    if (lines.length <= maxLines) break;
+  }
+  lines = lines.slice(0, maxLines);
+  const lh = size * PT * lead, y0 = top + (zoneH - lines.length * lh) / 2 + size * PT * 0.8;
+  lines.forEach((l, j) => doc.text(l, cx, y0 + j * lh, { align: "center" }));
+}
+function drawA5Portrait(doc, it, X, logo, date) {
+  const W = 148.5, M = 12, cx = X + W / 2, inner = W - 2 * M;
+  const lw = 104;
+  if (logo) doc.addImage(logo, "PNG", cx - lw / 2, 14, lw, lw * 5.4 / 40.3, "logo", "FAST");
+  doc.setFillColor(...A5_RED); doc.rect(X + M, 35, inner, 1.2, "F");
+  a5Lib(doc, it, cx, inner, 3, 30, 15, 44, 40, 1.18);
+  let base = 146;
+  if (it.old) {
+    doc.setFillColor(...A5_RED); doc.roundedRect(cx - 24, 83, 48, 13, 3, 3, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(255, 255, 255);
+    doc.text("PROMO", cx, 92.4, { align: "center" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(30); doc.setTextColor(70, 70, 70);
+    const s = pdfTxt(fmt(it.old)) + " XPF", w = doc.getTextWidth(s);
+    doc.text(s, cx, 110, { align: "center" });
+    doc.setDrawColor(70, 70, 70); doc.setLineWidth(0.7); doc.line(cx - w / 2 - 1, 106.6, cx + w / 2 + 1, 106.6);
+    base = 161;
+  }
+  if (it.prix != null) {
+    doc.setFont("helvetica", "bold"); doc.setTextColor(...A5_DARK);
+    let ps = 140; doc.setFontSize(ps);
+    const txt = pdfTxt(fmt(it.prix));
+    while (doc.getTextWidth(txt) > inner && ps > 60) { ps -= 2; doc.setFontSize(ps); }
+    const pw = doc.getTextWidth(txt);
+    pdfNum(doc, it.prix, cx + pw / 2, base);
+    doc.setFontSize(30); doc.setTextColor(34, 34, 34);
+    doc.text("XPF", cx + pw / 2, base + 13, { align: "right" });
+    if (it.um) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(16); doc.setTextColor(60, 60, 60);
+      doc.text("Soit " + pdfTxt(umText(it)), X + M, base + 13);
+    }
+  }
+  doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.line(X + M, 182, X + W - M, 182);
+  a5Barcode(doc, it, X + M, 186, 0.3, 9, 9, 199.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(80, 80, 80);
+  doc.text("Code " + String(it.code || ""), X + W - M, 193, { align: "right" });
+  doc.setFontSize(8); doc.text(date, X + W - M, 199.5, { align: "right" });
+}
+function drawA5Paysage(doc, it, Y, logo, date) {
+  const W = 210, M = 12, cx = W / 2, inner = W - 2 * M;
+  const lw = 92;
+  if (logo) doc.addImage(logo, "PNG", cx - lw / 2, Y + 11, lw, lw * 5.4 / 40.3, "logo", "FAST");
+  doc.setFillColor(...A5_RED); doc.rect(M, Y + 29, inner, 1.1, "F");
+  a5Lib(doc, it, cx, inner, 2, 28, 14, Y + 35, 24, 1.15);
+  const um = it.um && it.prix != null;
+  let base = Y + (um ? 108 : 113), maxPs = um ? 136 : 150;
+  if (it.old) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(26);
+    const s = pdfTxt(fmt(it.old)) + " XPF", w = doc.getTextWidth(s);
+    const bw = 40, gap = 6, x0 = cx - (bw + gap + w) / 2;
+    doc.setFillColor(...A5_RED); doc.roundedRect(x0, Y + 63, bw, 11.5, 3, 3, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(21); doc.setTextColor(255, 255, 255);
+    doc.text("PROMO", x0 + bw / 2, Y + 71.3, { align: "center" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(26); doc.setTextColor(70, 70, 70);
+    doc.text(s, x0 + bw + gap, Y + 71.8);
+    doc.setDrawColor(70, 70, 70); doc.setLineWidth(0.6); doc.line(x0 + bw + gap - 1, Y + 68.9, x0 + bw + gap + w + 1, Y + 68.9);
+    base = Y + (um ? 111 : 116); maxPs = um ? 112 : 128;
+  }
+  if (it.prix != null) {
+    const txt = pdfTxt(fmt(it.prix));
+    doc.setFont("helvetica", "bold"); doc.setFontSize(30); const xw = doc.getTextWidth("XPF") + 4;
+    let ps = maxPs; doc.setFontSize(ps);
+    while (doc.getTextWidth(txt) + xw > inner && ps > 60) { ps -= 2; doc.setFontSize(ps); }
+    const pw = doc.getTextWidth(txt), left = cx - (pw + xw) / 2;
+    doc.setTextColor(...A5_DARK); pdfNum(doc, it.prix, left + pw, base);
+    doc.setFontSize(30); doc.setTextColor(34, 34, 34);
+    doc.text("XPF", left + pw + 4, base);
+    if (um) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(15); doc.setTextColor(60, 60, 60);
+      doc.text("Soit " + pdfTxt(umText(it)), cx, Y + 120.5, { align: "center" });
+    }
+  }
+  doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.line(M, Y + 124, W - M, Y + 124);
+  a5Barcode(doc, it, M, Y + 127, 0.28, 8, 8.5, Y + 139);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(80, 80, 80);
+  doc.text("Code " + String(it.code || ""), W - M, Y + 132, { align: "right" });
+  doc.setFontSize(8); doc.text(date, W - M, Y + 139, { align: "right" });
+}
+function drawA5Sheet(doc, pair, date) {
+  const logo = getLogoPng();
+  doc.setDrawColor(170, 170, 170); doc.setLineWidth(0.2);              // repères de coupe au milieu
+  if (FORMAT === "a5p") { doc.line(148.5, 0, 148.5, 6); doc.line(148.5, 204, 148.5, 210); }
+  else { doc.line(0, 148.5, 6, 148.5); doc.line(204, 148.5, 210, 148.5); }
+  pair.forEach((it, k) => FORMAT === "a5p" ? drawA5Portrait(doc, it, k * 148.5, logo, date) : drawA5Paysage(doc, it, k * 148.5, logo, date));
+}
+function buildA5Pdf(labels) {
+  const kind = A5[FORMAT], date = new Date().toLocaleDateString("fr-FR");
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: kind.orient, compress: true });
+  doc.setProperties({ title: "Affichettes A5 " + stamp() });
+  for (let i = 0; i < labels.length; i += 2) {
+    if (i) doc.addPage("a4", kind.orient);
+    drawA5Sheet(doc, labels.slice(i, i + 2), date);
+  }
+  return doc.output("blob");
+}
+// Imite les quelques fonctions jsPDF utilisées ci-dessus et produit un SVG (en mm) ;
+// les largeurs de texte viennent de jsPDF, donc la mise en page est identique au PDF.
+class SvgDoc {
+  constructor() { this.m = new window.jspdf.jsPDF({ unit: "mm" }); this.o = []; this.fc = "#000"; this.dc = "#000"; this.tc = "#000"; this.lw = 0.2; this.bold = false; }
+  static c(r, g, b) { return `rgb(${r},${g},${b})`; }
+  setFont(f, st = "normal") { this.m.setFont(f, st); this.bold = /bold/.test(st); return this; }
+  setFontSize(n) { this.m.setFontSize(n); return this; }
+  getFontSize() { return this.m.getFontSize(); }
+  getTextWidth(t) { return this.m.getTextWidth(t); }
+  splitTextToSize(t, w) { return this.m.splitTextToSize(t, w); }
+  setTextColor(r, g, b) { this.tc = SvgDoc.c(r, g, b); return this; }
+  setFillColor(r, g, b) { this.fc = SvgDoc.c(r, g, b); return this; }
+  setDrawColor(r, g, b) { this.dc = SvgDoc.c(r, g, b); return this; }
+  setLineWidth(w) { this.lw = w; return this; }
+  rect(x, y, w, h) { this.o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${this.fc}"/>`); return this; }
+  roundedRect(x, y, w, h, rx) { this.o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${this.fc}"/>`); return this; }
+  line(x1, y1, x2, y2) { this.o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${this.dc}" stroke-width="${this.lw}"/>`); return this; }
+  addImage(src, f, x, y, w, h) { this.o.push(`<image href="${src}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return this; }
+  text(t, x, y, o = {}) {
+    const cs = o.charSpace || 0, w = this.getTextWidth(t) + cs * t.length;
+    const x0 = o.align === "right" ? x - w : o.align === "center" ? x - w / 2 : x;
+    this.o.push(`<text x="${x0}" y="${y}" font-size="${this.getFontSize() * PT}" font-weight="${this.bold ? 700 : 400}" fill="${this.tc}"` +
+      ` textLength="${w}" lengthAdjust="spacingAndGlyphs">${esc(t)}</text>`);
+    return this;
+  }
+  svg(w, h, pxPerMm) {
+    return `<svg class="a5sheet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * pxPerMm}" height="${h * pxPerMm}"` +
+      ` font-family="Helvetica, Arial, 'Liberation Sans', sans-serif"><rect width="${w}" height="${h}" fill="#fff"/>${this.o.join("")}</svg>`;
+  }
+}
+
 async function afterOutput(what) {
   if (!LIST.length) return;
   if (await ask(`${what}\nVider la liste pour la prochaine tournée ?`, "Vider la liste", "Garder")) {
@@ -1387,8 +1667,9 @@ $("btnPdf").onclick = async () => {
   if (!window.jspdf) { toast("Module PDF non chargé : rechargez la page"); return; }
   $("btnPdf").disabled = true;
   try {
-    const blob = await buildPdf(labelsToPrint());
-    if (await saveFile(`etiquettes-${stamp()}.pdf`, blob)) {
+    const a5 = FORMAT !== "reglette";
+    const blob = a5 ? buildA5Pdf(labelsToPrint()) : await buildPdf(labelsToPrint());
+    if (await saveFile(`${a5 ? "affichettes-A5" : "etiquettes"}-${stamp()}.pdf`, blob)) {
       toast("PDF enregistré : ouvrez-le pour l'imprimer à 100 %", 3500);
       await afterOutput("PDF enregistré.");
     }
@@ -1457,9 +1738,9 @@ window.addEventListener("afterprint", () => {
    ===================================================================== */
 $("btnExport").onclick = async () => {
   if (!LIST.length) { toast("La liste est vide"); return; }
-  const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite"].join(";")]
+  const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite", "contenance"].join(";")]
     // ordre de scan (1er scanné en 1re ligne) : l'import relit le fichier dans ce même ordre
-    .concat(LIST.slice().reverse().map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty].join(";")));
+    .concat(LIST.slice().reverse().map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty, x.um ? x.um.t : ""].join(";")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
   if (await saveFile(`etiquettes-${stamp()}.csv`, blob)) toast("Liste exportée");
 };
@@ -1472,7 +1753,8 @@ $("listImport").addEventListener("change", async e => {
   for (const r of rows.slice(1)) {
     const lib = r[col("libelle")] || ""; const prix = parsePrice(r[col("prix")]);
     if (!lib) continue;
-    const a = { ean: digits(r[col("ean")]), code: (r[col("code")] || "").trim(), lib, prix, old: parsePrice(r[col("prix_barre")]) };
+    const a = { ean: digits(r[col("ean")]), code: (r[col("code")] || "").trim(), lib, prix, old: parsePrice(r[col("prix_barre")]),
+      um: col("contenance") >= 0 ? (parseUm(r[col("contenance")]) || null) : null };
     const res = addToList(a, Math.max(1, parseInt(r[col("quantite")], 10) || 1));
     if (!res.dup) n++;
   }

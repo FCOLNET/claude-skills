@@ -19,9 +19,11 @@ Les équipes scannent en rayon les produits dont l'étiquette prix manque. L'out
 | Zone | Position | Style |
 |---|---|---|
 | Logo officiel « NOUMÉA PAS CHER » (hibiscus) | x 13,15–53,45 mm, y 4,3–9,7 mm | version signalétique enseigne APOGOTI (fichier .ai) |
-| Libellé | x 4,5 mm (largeur 37 mm), y 11–18 mm, 2 lignes max | MAJUSCULES, ~10 pt, réduit si trop long |
-| Prix | bord droit à 65,5 mm, y 18,5–25 mm | gras 25,5 pt, rouge brun, **sans décimales**, séparateur de milliers (« 5 490 ») |
-| Devise « XPF » | sous le prix, bord droit à 65,5 mm | gras 8 pt |
+| Libellé | x 4,5 mm, y 11–18 mm, 2 lignes max (1re ligne 37 mm, 2e ligne 30 mm pour passer à côté du rectangle jaune) | MAJUSCULES, ~10 pt, réduit si trop long |
+| Rectangle jaune (comme en magasin) | x 35,6–65,8 mm, y 15,8–31,4 mm, coins arrondis 1,2 mm | jaune (255, 214, 0), derrière le prix et « XPF » |
+| Prix | bord droit à 64,5 mm, y 18,5–25 mm, 27 mm de large au plus | gras 25,5 pt, rouge brun, **sans décimales**, séparateur de milliers (« 5 490 ») |
+| Devise « XPF » | sous le prix, bord droit à 64,6 mm | gras 8,5 pt |
+| Prix au kg / au litre | sous le rectangle jaune, bord droit à 65,4 mm, ligne de base 34,3 mm, si une contenance est saisie | 6,5 pt (« 1 720 XPF le litre ») |
 | Prix barré (promo) | au-dessus du prix, optionnel | 10 pt barré |
 | Code-barres EAN-13 + chiffres | bas gauche, si l'EAN existe | x 6,1 mm, y 25 mm, 25,1 × 5,2 mm (module 0,264 mm), chiffres en italique 7,4 pt |
 | « Code: » | à la place du code-barres si pas d'EAN | 7,5 pt |
@@ -31,7 +33,26 @@ Positions relevées sur la photo et vérifiées par superposition (`comparaison.
 logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sécurité des planches prédécoupées.
 
 ## Données nécessaires par produit
-`code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel).
+`code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel), `contenance` (optionnelle).
+
+## Affichettes A5 (podiums, têtes de gondole)
+- Choix du **type d'impression** en fin de scan (onglet Liste) : Réglettes, A5 portrait ou A5 paysage ;
+  un seul format pour toute la liste, mémorisé sur l'appareil (`er_format`). Ordre d'impression = ordre de scan.
+- **A5 portrait** : 2 affichettes côte à côte sur un A4 paysage ; **A5 paysage** : 2 affichettes l'une sous
+  l'autre sur un A4 portrait. Papier ordinaire, repères de coupe au milieu, impression à 100 %.
+- Contenu (sans fond jaune) : logo, filet rouge, libellé en gras centré (3 lignes max en portrait, 2 en paysage),
+  en promo pastille rouge « PROMO » + ancien prix barré, prix géant rouge brun + « XPF », prix au kg / au litre
+  (« Soit 1 720 XPF le litre ») si une contenance est saisie, pied avec code-barres EAN, code article et date d'impression.
+- Aperçu à l'écran identique au PDF (même dessin, rendu en SVG) ; impression directe possible depuis un PC.
+
+## Prix au kg / au litre
+- Saisi par l'équipe dans la fiche article (champ « Contenance » : `500 g`, `1,5 L`, `75 cl`, `4 x 125 g`…),
+  jamais déduit automatiquement : le CSV superviseur n'a pas de poids/volume net exploitable, et une quantité
+  du libellé peut être la taille du contenant (« CUVETTE 6 L »). Une suggestion tirée du libellé est proposée,
+  à confirmer d'un geste.
+- Prix au kg / au litre = prix affiché (prix promo s'il y en a un) ÷ contenance, arrondi au franc.
+- La contenance est mémorisée par article sur l'appareil (`er_um`) et reprise aux scans suivants ;
+  elle est incluse dans l'export / import CSV de la liste (colonne `contenance`).
 
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
@@ -41,7 +62,8 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   Bip + vibration ; un produit déjà dans la liste n'est pas ajouté deux fois (bouton « +1 étiquette »).
 - **Saisie à la main** : code-barres, code article (avec ou sans zéros) ou recherche par mots du libellé.
   Article absent du fichier : fiche libre (libellé, prix, prix barré, EAN, code).
-- **Liste** : quantités, modification, nombre de feuilles A4, aperçu puis impression ; proposition de vider après impression.
+- **Liste** : quantités, modification, contenance, type d'impression (réglettes / A5 portrait / A5 paysage),
+  nombre de feuilles A4, aperçu puis impression ; proposition de vider après impression.
 - **Export / import** de la liste en CSV pour imprimer depuis un PC.
 - Fonctionne hors connexion une fois ouverte (service worker) ; la caméra exige une adresse **https**.
 
