@@ -28,12 +28,14 @@ Les équipes scannent en rayon les produits dont l'étiquette prix manque. L'out
 | Code-barres EAN-13 + chiffres | bas gauche, si l'EAN existe | x 6,1 mm, y 25 mm, 25,1 × 5,2 mm (module 0,264 mm), chiffres en italique 7,4 pt |
 | « Code: » | à la place du code-barres si pas d'EAN | 7,5 pt |
 | Code article interne | x 33,3 mm, y 35 mm, 6 chiffres (« 000026 ») | 7,6 pt |
+| Référence fournisseur | même ligne que le code article, bord droit à 65,4 mm, 21 mm au plus (« Réf. FAP90163 ») | 6,5 pt, réduite jusqu'à 5 pt puis tronquée « … » |
 
 Positions relevées sur la photo et vérifiées par superposition (`comparaison.png`), écart < 0,5 mm ;
 logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sécurité des planches prédécoupées.
 
 ## Données nécessaires par produit
-`code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel), `contenance` (optionnelle).
+`code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel), `contenance` (optionnelle),
+`reference` fournisseur (optionnelle, colonne `reference` des deux exports ; aussi utilisable dans la recherche).
 
 ## Affichettes A5 (podiums, têtes de gondole)
 - Choix du **type d'impression** en fin de scan (onglet Liste) : Réglettes, A5 portrait ou A5 paysage ;
@@ -42,7 +44,8 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   l'autre sur un A4 portrait. Papier ordinaire, repères de coupe au milieu, impression à 100 %.
 - Contenu (sans fond jaune) : logo, filet rouge, libellé en gras centré (3 lignes max en portrait, 2 en paysage),
   en promo pastille rouge « PROMO » + ancien prix barré, prix géant rouge brun + « XPF », prix au kg / au litre
-  (« Soit 1 720 XPF le litre ») si une contenance est saisie, pied avec code-barres EAN, code article et date d'impression.
+  (« Soit 1 720 XPF le litre ») si une contenance est saisie, pied avec code-barres EAN, code article,
+  référence fournisseur et date d'impression.
 - Aperçu à l'écran identique au PDF (même dessin, rendu en SVG) ; impression directe possible depuis un PC.
 
 ## Prix au kg / au litre
@@ -111,7 +114,7 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   (Chrome › ⋮ › « Ajouter à l'écran d'accueil ») ; icônes PNG (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
   Fiche équipes avec QR code : `fiche-installation-telephone.pdf`.
 - Base articles livrée avec l'appli : `articles.json` à côté de `index.html` sur le site (ou embarquée dans
-  `etiquettes-manquantes.html`), colonnes code, ean, lib, lib2, prix, promo uniquement. Au lancement, l'appli
+  `etiquettes-manquantes.html`), colonnes code, ean, lib, lib2, prix, promo, ref uniquement. Au lancement, l'appli
   l'installe si elle est plus récente que la base de l'appareil (la plus récente l'emporte, y compris un CSV chargé à la main).
 - Diffusion d'une mise à jour des prix : Articles → charger le nouveau CSV → « Préparer la mise à jour pour les
   équipes » (depuis la version en ligne) → télécharge `etiquettes-npc-site.zip` (à déposer sur Cloudflare) et

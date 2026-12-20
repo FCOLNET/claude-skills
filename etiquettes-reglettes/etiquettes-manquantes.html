@@ -177,6 +177,7 @@
   .label .barcode { position: absolute; left: 6.1mm; top: 25mm; }
   .label .ean { position: absolute; left: 4.8mm; top: 34.2mm; font-size: 7.4pt; font-style: italic; color: #333; letter-spacing: .2pt; }
   .label .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
+  .label .ref { position: absolute; right: 4.6mm; top: 34.71mm; max-width: 21mm; font-size: 6.5pt; line-height: 1; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .label .um { position: absolute; right: 4.6mm; top: 32.35mm; font-size: 6.5pt; line-height: 1; color: #333; white-space: nowrap; }
   .label .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
 
@@ -356,6 +357,8 @@
       <div><label class="f">Code-barres EAN</label><input type="text" id="fEan" inputmode="numeric" autocomplete="off"></div>
       <div><label class="f">Code article</label><input type="text" id="fCode" inputmode="numeric" autocomplete="off"></div>
     </div>
+    <label class="f">Référence fournisseur (facultatif)</label>
+    <input type="text" id="fRef" autocomplete="off" autocapitalize="characters">
     <label class="f">Contenance, pour afficher le prix au kg ou au litre (facultatif)</label>
     <input type="text" id="fUm" autocomplete="off" placeholder="ex. 500 g · 1,5 L · 75 cl · 4 x 125 g">
     <div class="umsugg hidden" id="umSugg"></div>
@@ -962,6 +965,7 @@ function parseCsv(text) {
 const FIELDS = [
   { key: "ean",   label: "Code-barres (EAN)",            req: false, re: [/^code.?barres?$/i, /gencod/i, /^ean/i, /gtin/i, /code.?barre|cod.?bar|barcode/i, /^cb$/i] },
   { key: "code",  label: "Code article",                  req: true,  re: [/^code$/i, /^code.?art/i, /^ref(erence)?.?art/i, /^article$/i, /^plu$/i, /code.?int/i] },
+  { key: "ref",   label: "Référence fournisseur (facultatif)", req: false, re: [/^ref(erence)?$/i, /^ref.?fourn/i, /^r[ée]f[ée]rence/i] },
   { key: "lib",   label: "Libellé",                       req: true,  re: [/^libell?e$/i, /^lib$/i, /^d[ée]signation$/i, /^desig/i, /^libell?e/i, /^nom$/i, /descr/i] },
   { key: "lib2",  label: "Libellé ligne 2 (facultatif)",  req: false, re: [/^lib.*2$/i, /^desig.*2$/i] },
   { key: "prix",  label: "Prix de vente",                 req: true,  re: [/^prix.?vente$/i, /prix.?vente/i, /^prix.?vent\d?$/i, /^pvc?$/i, /^pv.?ttc$/i, /prix.?ttc/i, /^prix$/i, /^tarif$/i] },
@@ -997,7 +1001,7 @@ function buildArticles(rows, mapping, headers = pending ? pending.headers : []) 
     if (!(promo > 0 && prix > 0 && promo < prix)) promo = null;
     const rawEan = g("ean").replace(/\s/g, "");
     const ean = /^\d{6,14}$/.test(rawEan) ? rawEan : "";   // codes internes du type 999999E000026 ignorés
-    out.push({ ean, code: g("code"), lib, lib2: g("lib2"), prix, promo });
+    out.push({ ean, code: g("code"), lib, lib2: g("lib2"), prix, promo, ref: g("ref") });
   }
   return out;
 }
@@ -1015,7 +1019,7 @@ function indexArticles() {
       // « 26 » retrouve « 000026 » ; seulement pour les codes entièrement numériques (pas « E00026 »)
       if (/^\d+$/.test(a.code) && !byCode.has("#" + stripZeros(a.code))) byCode.set("#" + stripZeros(a.code), i);
     }
-    a._s = norm(a.lib + " " + a.lib2);
+    a._s = norm(a.lib + " " + a.lib2 + " " + (a.ref || ""));   // recherche aussi par référence fournisseur
   });
 }
 function lookup(input) {
@@ -1103,7 +1107,7 @@ function askCode(b) {                                // écran de code : ne se f
   });
 }
 /* ---------- Base articles livrée avec l'appli (articles.json sur le site, ou embarquée dans le fichier unique) ---------- */
-const BUNDLE_COLS = ["code", "ean", "lib", "lib2", "prix", "promo"];
+const BUNDLE_COLS = ["code", "ean", "lib", "lib2", "prix", "promo", "ref"];
 async function getBundle() {
   let b = window.ARTICLES_EMBARQUES || null;
   if (!b && /^https?:$/.test(location.protocol)) {
@@ -1113,7 +1117,8 @@ async function getBundle() {
   return b && b.v === 2 && b.enc && b.enc.data ? b : null;
 }
 async function installBundle(b) {
-  ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach((k, i) => a[k] = r[i] ?? (k === "prix" || k === "promo" ? null : "")); return a; });
+  const cols = Array.isArray(b.cols) ? b.cols : BUNDLE_COLS;   // une base plus ancienne n'a pas toutes les colonnes
+  ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach(k => { const i = cols.indexOf(k); a[k] = (i >= 0 ? r[i] : null) ?? (k === "prix" || k === "promo" ? null : ""); }); return a; });
   const meta = { name: b.name, date: b.date, rev: bundleRev(b), count: ARTICLES.length, bundle: true };
   try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); } catch {}
   return meta;
@@ -1148,7 +1153,8 @@ $("fileInput").addEventListener("change", async e => {
   const headers = rows[0].map(h => h.trim());
   pending = { name: file.name, headers, rows: rows.slice(1) };
   const saved = LS.get("er_mapping", null);
-  const mapping = saved && saved.sig === headers.join("|") ? saved.map : guessMapping(headers);
+  // une colonne ajoutée depuis (ex. référence fournisseur) est devinée, les choix déjà validés sont gardés
+  const mapping = saved && saved.sig === headers.join("|") ? { ...guessMapping(headers), ...saved.map } : guessMapping(headers);
   showMapping(mapping);
 });
 
@@ -1295,7 +1301,7 @@ function addToList(a, qty = 1, manual = false) {
   if (ex) return { item: ex, dup: true };
   const lp = labelPrice(a);
   const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: k,
-    ean: a.ean || "", code: a.code || "", lib: a.lib2 ? a.lib + "\n" + a.lib2 : (a.lib || ""),
+    ean: a.ean || "", code: a.code || "", ref: a.ref || "", lib: a.lib2 ? a.lib + "\n" + a.lib2 : (a.lib || ""),
     prix: lp.big, old: lp.old, qty, manual, um: a.um || UM_MEMO[k] || null };
   LIST.unshift(item); saveList();
   return { item, dup: false };
@@ -1318,7 +1324,7 @@ function renderList() {
     <div class="item" data-id="${x.id}">
       <div class="info" data-act="edit">
         <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}</div>
-        <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}${x.um ? " · " + esc(x.um.t) + " → " + esc(umText(x)) : ""}</div>
+        <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}${x.ref ? " · réf. " + esc(x.ref) : ""}${x.um ? " · " + esc(x.um.t) + " → " + esc(umText(x)) : ""}</div>
       </div>
       <div class="p">${x.old ? `<span class="old" style="text-decoration:line-through;color:var(--muted);font-weight:400;font-size:12px">${fmt(x.old)}</span> ` : ""}${x.prix != null ? fmt(x.prix) : "—"}</div>
       <div class="qty"><button data-act="minus">−</button><span>${x.qty}</span><button data-act="plus">+</button></div>
@@ -1362,6 +1368,7 @@ function openEdit(item, preset = {}) {
   $("fOld").value = item ? (item.old ?? "") : "";
   $("fEan").value = item ? item.ean : (preset.ean || "");
   $("fCode").value = item ? item.code : (preset.code || "");
+  $("fRef").value = item ? (item.ref || "") : (preset.ref || "");
   $("fQty").value = item ? item.qty : 1;
   $("fUm").value = item && item.um ? item.um.t : "";
   showUmSugg();
@@ -1385,7 +1392,7 @@ $("btnEditSave").onclick = () => {
   const lib = $("fLib").value.trim().toUpperCase();
   const prix = parsePrice($("fPrix").value);
   let old = parsePrice($("fOld").value); if (!(old > prix)) old = null;
-  const ean = digits($("fEan").value), code = $("fCode").value.trim();
+  const ean = digits($("fEan").value), code = $("fCode").value.trim(), ref = $("fRef").value.trim();
   const qty = Math.max(1, parseInt($("fQty").value, 10) || 1);
   if (!lib || prix == null) { toast("Libellé et prix obligatoires"); return; }
   if (ean && !validEan(ean)) { toast("Code-barres invalide (clé de contrôle)"); return; }
@@ -1393,9 +1400,9 @@ $("btnEditSave").onclick = () => {
   if (um === undefined) { toast("Contenance non comprise : écrivez par ex. 500 g, 1,5 L ou 75 cl", 3500); $("fUm").focus(); return; }
   memoUm(keyOf({ ean, code, lib }), um);
   if (editing) {
-    Object.assign(editing, { lib, prix, old, ean, code, qty, um, key: keyOf({ ean, code, lib }) });
+    Object.assign(editing, { lib, prix, old, ean, code, ref, qty, um, key: keyOf({ ean, code, lib }) });
   } else {
-    const r = addToList({ ean, code, lib, prix, old, um }, qty, true);
+    const r = addToList({ ean, code, ref, lib, prix, old, um }, qty, true);
     if (r.dup) { toast("Déjà dans la liste"); }
   }
   saveList(); renderList();
@@ -1446,7 +1453,7 @@ function showResult(a, state, item) {
       <div class="muted">${head}</div>
       <div class="row" style="margin-top:6px">
         <div class="grow"><div class="t">${esc(item.lib.replace("\n", " "))}</div>
-          <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}</div></div>
+          <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}${item.ref ? " · réf. " + esc(item.ref) : ""}</div></div>
         <div>${item.old ? `<span class="old">${fmt(item.old)}</span>` : ""}<span class="price">${noPrice ? "prix ?" : fmt(item.prix) + " XPF"}</span></div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -1475,7 +1482,7 @@ mi.addEventListener("input", () => {
   suggItems = q.trim().length >= 2 ? search(q) : [];
   $("sugg").classList.toggle("hidden", !suggItems.length);
   $("sugg").innerHTML = suggItems.map((a, i) => `
-    <li data-i="${i}"><div class="lib">${esc(a.lib)} ${esc(a.lib2)}<small>${a.ean ? esc(a.ean) : ""}${a.code ? " · " + esc(a.code) : ""}</small></div>
+    <li data-i="${i}"><div class="lib">${esc(a.lib)} ${esc(a.lib2)}<small>${a.ean ? esc(a.ean) : ""}${a.code ? " · " + esc(a.code) : ""}${a.ref ? " · réf. " + esc(a.ref) : ""}</small></div>
       <b style="color:var(--brand-dark)">${labelPrice(a).big != null ? fmt(labelPrice(a).big) : "—"}</b></li>`).join("");
 });
 $("sugg").addEventListener("click", e => {
@@ -1730,6 +1737,7 @@ function labelHtml(it) {
     ${bc ? `${bc}<div class="ean">${esc(toEan13(it.ean))}</div>` : `<div class="code-lbl">Code:</div>`}
     <div class="code">${esc(it.code)}</div>
     ${it.um && it.prix != null ? `<div class="um">${esc(umText(it))}</div>` : ""}
+    ${it.ref ? `<div class="ref">Réf. ${esc(it.ref)}</div>` : ""}
   </div>`;
 }
 function fit(el, minPt) {
@@ -1762,6 +1770,7 @@ async function openPreview() {
   $("previewView").classList.remove("hidden");
   wrap.querySelectorAll(".lib").forEach(el => fit(el, 7));
   wrap.querySelectorAll(".price").forEach(fitPrice);
+  wrap.querySelectorAll(".ref").forEach(el => fit(el, 5));
   previewDone(labels.length);
 }
 function previewDone(n) {
@@ -1838,6 +1847,14 @@ function splitLib(doc, parts) {
   }
   return out;
 }
+// Réduit la police jusqu'à minPt pour tenir dans maxW (mm), puis coupe avec « … »
+function fitText(doc, t, maxW, minPt) {
+  let pt = doc.getFontSize();
+  while (doc.getTextWidth(t) > maxW && pt > minPt) { pt -= 0.25; doc.setFontSize(pt); }
+  if (doc.getTextWidth(t) <= maxW) return t;
+  while (t.length > 1 && doc.getTextWidth(t + "…") > maxW) t = t.slice(0, -1);
+  return t + "…";
+}
 async function buildPdf(labels) {
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
   doc.setProperties({ title: "Étiquettes manquantes " + stamp() });
@@ -1901,6 +1918,10 @@ async function buildPdf(labels) {
     }
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.6);
     doc.text(String(it.code || ""), X + 33.3, Y + 36.65);
+    // Référence fournisseur, à droite du code article (21 mm au plus, réduite puis tronquée si besoin)
+    if (it.ref) {
+      doc.setFontSize(6.5); doc.text(fitText(doc, "Réf. " + it.ref, 21, 5), X + 65.4, Y + 36.65, { align: "right" });
+    }
   });
   return doc.output("blob");
 }
@@ -1973,7 +1994,8 @@ function drawA5Portrait(doc, it, X, logo, date) {
   doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.line(X + M, 182, X + W - M, 182);
   a5Barcode(doc, it, X + M, 186, 0.3, 9, 9, 199.5);
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(80, 80, 80);
-  doc.text("Code " + String(it.code || ""), X + W - M, 193, { align: "right" });
+  doc.text("Code " + String(it.code || ""), X + W - M, 189.5, { align: "right" });
+  if (it.ref) { doc.setFontSize(9); doc.text(fitText(doc, "Réf. fournisseur " + it.ref, 80, 7), X + W - M, 194.5, { align: "right" }); }
   doc.setFontSize(8); doc.text(date, X + W - M, 199.5, { align: "right" });
 }
 function drawA5Paysage(doc, it, Y, logo, date) {
@@ -2013,8 +2035,9 @@ function drawA5Paysage(doc, it, Y, logo, date) {
   doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.line(M, Y + 124, W - M, Y + 124);
   a5Barcode(doc, it, M, Y + 127, 0.28, 8, 8.5, Y + 139);
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(80, 80, 80);
-  doc.text("Code " + String(it.code || ""), W - M, Y + 132, { align: "right" });
-  doc.setFontSize(8); doc.text(date, W - M, Y + 139, { align: "right" });
+  doc.text("Code " + String(it.code || ""), W - M, Y + 130.5, { align: "right" });
+  if (it.ref) { doc.setFontSize(9); doc.text(fitText(doc, "Réf. fournisseur " + it.ref, 120, 7), W - M, Y + 135.2, { align: "right" }); }
+  doc.setFontSize(8); doc.text(date, W - M, Y + 139.6, { align: "right" });
 }
 function drawA5Sheet(doc, pair, date) {
   const logo = getLogoPng();
@@ -2145,9 +2168,9 @@ window.addEventListener("afterprint", () => {
    ===================================================================== */
 $("btnExport").onclick = async () => {
   if (!LIST.length) { toast("La liste est vide"); return; }
-  const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite", "contenance"].join(";")]
+  const lines = [["ean", "code", "libelle", "prix", "prix_barre", "quantite", "contenance", "ref_fournisseur"].join(";")]
     // ordre de scan (1er scanné en 1re ligne) : l'import relit le fichier dans ce même ordre
-    .concat(LIST.slice().reverse().map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty, x.um ? x.um.t : ""].join(";")));
+    .concat(LIST.slice().reverse().map(x => [x.ean, x.code, '"' + x.lib.replace(/"/g, '""') + '"', x.prix ?? "", x.old ?? "", x.qty, x.um ? x.um.t : "", '"' + (x.ref || "").replace(/"/g, '""') + '"'].join(";")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
   if (await saveFile(`etiquettes-${stamp()}.csv`, blob)) toast("Liste exportée");
 };
@@ -2161,7 +2184,8 @@ $("listImport").addEventListener("change", async e => {
     const lib = r[col("libelle")] || ""; const prix = parsePrice(r[col("prix")]);
     if (!lib) continue;
     const a = { ean: digits(r[col("ean")]), code: (r[col("code")] || "").trim(), lib, prix, old: parsePrice(r[col("prix_barre")]),
-      um: col("contenance") >= 0 ? (parseUm(r[col("contenance")]) || null) : null };
+      um: col("contenance") >= 0 ? (parseUm(r[col("contenance")]) || null) : null,
+      ref: col("ref_fournisseur") >= 0 ? (r[col("ref_fournisseur")] || "").trim() : "" };
     const res = addToList(a, Math.max(1, parseInt(r[col("quantite")], 10) || 1));
     if (!res.dup) n++;
   }
