@@ -186,6 +186,11 @@
   .fmtsel button { flex: 1; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 2px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.2; }
   .fmtsel button svg { display: block; margin: 0 auto 4px; }
   .fmtsel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
+  #promoOps summary { font-weight: 600; cursor: pointer; }
+  .opl { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .opl:first-of-type { border-top: 0; }
+  .opl .grow small { display: block; color: var(--muted); font-size: 12px; }
+  .opl .btn { padding: 8px 10px; font-size: 13px; }
   .umsugg { font-size: 13px; color: var(--muted); margin-top: 4px; }
   .umsugg button { border: 0; background: none; color: var(--brand); font-weight: 600; padding: 2px 4px; font-size: 13px; }
 
@@ -252,6 +257,7 @@
 
   <!-- ===================== LISTE ===================== -->
   <section id="view-list" class="hidden">
+    <div class="card hidden" id="promoOps"></div>
     <div class="card" id="listCard"></div>
     <div class="card summary" id="listSummary"></div>
   </section>
@@ -269,6 +275,18 @@
         quand la direction diffuse une nouvelle version. Un fichier chargé ici reste sur cet appareil.</p>
     </div>
 
+    <div class="card" id="promoCard">
+      <h2>Fichier promo</h2>
+      <div id="promoStatus" class="muted">Aucune promo chargée.</div>
+      <label class="btn secondary block" style="margin-top:12px">
+        🏷 Charger le fichier promo (.xls)
+        <input type="file" id="promoInput" accept=".xls,.csv,application/vnd.ms-excel,text/csv" class="hidden">
+      </label>
+      <p class="muted" style="margin-bottom:0">Pendant ses dates, un article en promo s'imprime au prix promo,
+        avec le prix normal barré. Seuls le code, les prix et les dates sont gardés (promos en cours, à venir,
+        et terminées depuis moins de 30 jours pour remettre les étiquettes au prix normal).</p>
+    </div>
+
     <div class="card" id="shareCard">
       <h2>Diffuser aux équipes</h2>
       <p class="muted" style="margin-top:0">Après avoir chargé le nouveau CSV ci-dessus, préparez la mise à jour :
@@ -280,7 +298,8 @@
       <button class="btn block" id="btnShare">📦 Préparer la mise à jour pour les équipes</button>
       <p class="muted" style="margin-bottom:0">Deux fichiers sont téléchargés : <b>etiquettes-npc-site.zip</b>
         à déposer sur Cloudflare (Worker etiquettes-npc) et <b>etiquettes-manquantes.html</b>, la version locale
-        à envoyer par mail. Seuls le code, l'EAN, le libellé et les prix de vente sont inclus.</p>
+        à envoyer par mail. Seuls le code, l'EAN, le libellé, la référence fournisseur, les prix de vente
+        et les promos (prix et dates) sont inclus.</p>
     </div>
 
     <div class="card hidden" id="mappingCard">
@@ -1050,7 +1069,10 @@ function search(q, max = 8) {
 
 async function loadArticles() {
   let meta = null;
-  try { meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || []; }
+  try {
+    meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || [];
+    const pr = await idb.get("promos"); if (pr) setPromos(pr.rows, pr.meta);
+  }
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
   const b = await getBundle();
@@ -1120,12 +1142,16 @@ async function installBundle(b) {
   const cols = Array.isArray(b.cols) ? b.cols : BUNDLE_COLS;   // une base plus ancienne n'a pas toutes les colonnes
   ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach(k => { const i = cols.indexOf(k); a[k] = (i >= 0 ? r[i] : null) ?? (k === "prix" || k === "promo" ? null : ""); }); return a; });
   const meta = { name: b.name, date: b.date, rev: bundleRev(b), count: ARTICLES.length, bundle: true };
-  try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); } catch {}
+  const pr = b.promos;                     // promos diffusées avec la base (absentes d'une base plus ancienne)
+  setPromos(pr ? pr.rows.map(r => Object.fromEntries(pr.cols.map((k, i) => [k, r[i]]))) : [],
+    pr ? { name: pr.name, date: pr.date, bundle: true } : null);
+  try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); await savePromos(); } catch {}
   return meta;
 }
 function bundleOf(meta) {
   return { v: 1, name: meta.name, date: meta.date, rev: Date.now(), cols: BUNDLE_COLS,
-    rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)) };
+    rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)),
+    promos: PROMO_META ? { name: PROMO_META.name, date: PROMO_META.date, cols: PROMO_COLS, rows: PROMOS.map(x => PROMO_COLS.map(k => x[k])) } : null };
 }
 let CUR_META = null;
 function renderDbInfo(meta) {
@@ -1197,6 +1223,205 @@ $("btnSaveMapping").addEventListener("click", async () => {
   toast(`${fmt(ARTICLES.length)} articles chargés`);
 });
 
+/* =====================================================================
+   Promos (fichier promo.xls extrait de la table dbf) :
+   promo, code, prixpromo, datedebut, datefin, libelle, prixnormal, prixrev, reference, codebarre…
+   On ne garde que code, prix promo, prix normal, dates et n° d'opération (jamais prixrev).
+   Règle : pendant ses dates, si prix promo < prix normal → prix promo en gros, prix normal barré ;
+   sinon (prix promo = prix normal) l'article reste au prix normal. La caisse applique la promo d'elle-même.
+   ===================================================================== */
+// Lecteur minimal de classeur Excel 97-2003 (.xls, BIFF8 / BIFF5) : première feuille → tableau de lignes.
+// Conteneur OLE2 (CFB) puis enregistrements BIFF ; sans bibliothèque externe.
+function readXls(buf) {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const SIG = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+  if (u8.length < 512 || SIG.some((b, i) => u8[i] !== b)) throw new Error("pas un fichier Excel 97-2003 (.xls)");
+  const ssz = 1 << dv.getUint16(30, true), mssz = 1 << dv.getUint16(32, true);
+  const dirStart = dv.getUint32(48, true), miniCut = dv.getUint32(56, true), miniFatStart = dv.getUint32(60, true);
+  let difatSec = dv.getUint32(68, true);
+  const secOff = i => (i + 1) * ssz;
+  const END = 0xFFFFFFFA;
+  // FAT
+  const fatSecs = [];
+  for (let i = 0; i < 109; i++) { const s = dv.getUint32(76 + i * 4, true); if (s < END) fatSecs.push(s); }
+  for (let guard = 0; difatSec < END && guard < 1e5; guard++) {
+    const o = secOff(difatSec), n = ssz / 4 - 1;
+    for (let i = 0; i < n; i++) { const s = dv.getUint32(o + i * 4, true); if (s < END) fatSecs.push(s); }
+    difatSec = dv.getUint32(o + n * 4, true);
+  }
+  const fat = new Uint32Array(fatSecs.length * ssz / 4);
+  fatSecs.forEach((s, k) => { const o = secOff(s); for (let i = 0; i < ssz / 4; i++) fat[k * ssz / 4 + i] = dv.getUint32(o + i * 4, true); });
+  const chain = (start, tbl) => { const out = []; for (let s = start, g = 0; s < END && g < tbl.length + 1; g++) { out.push(s); s = tbl[s]; } return out; };
+  const readBig = (start, size) => {
+    const secs = chain(start, fat), out = new Uint8Array(secs.length * ssz);
+    secs.forEach((s, k) => out.set(u8.subarray(secOff(s), secOff(s) + ssz), k * ssz));
+    return size == null ? out : out.subarray(0, size);
+  };
+  // Répertoire
+  const dir = readBig(dirStart), ddv = new DataView(dir.buffer), entries = [];
+  for (let o = 0; o + 128 <= dir.length; o += 128) {
+    const nl = ddv.getUint16(o + 64, true); let name = "";
+    for (let i = 0; i < Math.max(0, nl / 2 - 1); i++) name += String.fromCharCode(ddv.getUint16(o + i * 2, true));
+    entries.push({ name, type: dir[o + 66], start: ddv.getUint32(o + 116, true), size: ddv.getUint32(o + 120, true) });
+  }
+  const wbE = entries.find(e => e.type === 2 && /^(workbook|book)$/i.test(e.name));
+  if (!wbE) throw new Error("classeur introuvable dans le fichier");
+  let wb;
+  if (wbE.size < miniCut) {                      // petit classeur : flux « mini »
+    const root = entries.find(e => e.type === 5), ms = readBig(root.start);
+    const mfat8 = readBig(miniFatStart), mfat = new Uint32Array(mfat8.buffer, mfat8.byteOffset, mfat8.length / 4);
+    const secs = chain(wbE.start, mfat); wb = new Uint8Array(secs.length * mssz);
+    secs.forEach((s, k) => wb.set(ms.subarray(s * mssz, (s + 1) * mssz), k * mssz));
+    wb = wb.subarray(0, wbE.size);
+  } else wb = readBig(wbE.start, wbE.size);
+  const w = new DataView(wb.buffer, wb.byteOffset, wb.byteLength);
+  const cp1252 = new TextDecoder("windows-1252"), utf16 = new TextDecoder("utf-16le");
+  // Enregistrements BIFF
+  const recs = (from, stopAtEof) => {
+    const out = [];
+    for (let p = from; p + 4 <= wb.length;) {
+      const t = w.getUint16(p, true), l = w.getUint16(p + 2, true);
+      out.push({ t, o: p + 4, l }); p += 4 + l;
+      if (stopAtEof && t === 0x0A) break;
+    }
+    return out;
+  };
+  const glob = recs(0, true);
+  let biff8 = true;
+  if (glob[0] && glob[0].t === 0x809) biff8 = w.getUint16(glob[0].o, true) === 0x600;
+  else if (glob[0] && (glob[0].t === 0x209 || glob[0].t === 0x409)) biff8 = false;
+  // Table des chaînes partagées (SST + CONTINUE), une chaîne peut être coupée entre deux enregistrements
+  const sst = [], sheets = [];
+  for (let i = 0; i < glob.length; i++) {
+    const r = glob[i];
+    if (r.t === 0x85) sheets.push(w.getUint32(r.o, true));
+    if (r.t !== 0xFC) continue;
+    const segs = [wb.subarray(r.o, r.o + r.l)];
+    for (let j = i + 1; j < glob.length && glob[j].t === 0x3C; j++) segs.push(wb.subarray(glob[j].o, glob[j].o + glob[j].l));
+    let si = 0, off = 8;
+    const next = () => { si++; off = 0; };
+    const byte = () => { if (off >= segs[si].length) next(); return segs[si][off++]; };
+    const u16 = () => byte() | (byte() << 8), u32 = () => (u16() | (u16() << 16)) >>> 0;
+    const skip = n => { while (n > 0) { if (off >= segs[si].length) next(); const k = Math.min(n, segs[si].length - off); off += k; n -= k; } };
+    const n = new DataView(segs[0].buffer, segs[0].byteOffset).getUint32(4, true);
+    for (let k = 0; k < n && si < segs.length; k++) {
+      const cch = u16(), fl = byte(); let high = fl & 1;
+      const runs = fl & 8 ? u16() : 0, ext = fl & 4 ? u32() : 0;
+      let s = "", rem = cch;
+      while (rem > 0) {
+        if (off >= segs[si].length) { next(); high = segs[si][off++] & 1; }
+        const avail = high ? (segs[si].length - off) >> 1 : segs[si].length - off, m = Math.min(avail, rem);
+        s += (high ? utf16 : cp1252).decode(segs[si].subarray(off, off + m * (high ? 2 : 1)));
+        off += m * (high ? 2 : 1); rem -= m;
+      }
+      skip(runs * 4 + ext); sst.push(s);
+    }
+  }
+  const str = (o, cch, hasFlag) => {             // LABEL / STRING
+    let high = 0; if (hasFlag) { high = wb[o] & 1; o++; }
+    return (high ? utf16 : cp1252).decode(wb.subarray(o, o + cch * (high ? 2 : 1)));
+  };
+  const rk = o => { const v = w.getInt32(o, true); let n;
+    if (v & 2) n = v >> 2; else { const t = new DataView(new ArrayBuffer(8)); t.setInt32(4, v & ~3, true); n = t.getFloat64(0, true); }
+    return v & 1 ? n / 100 : n; };
+  // Première feuille
+  const rows = [], put = (r, c, v) => { (rows[r] || (rows[r] = []))[c] = v; };
+  let pendingFormula = null;
+  for (const r of recs(sheets.length ? sheets[0] : 0, false)) {
+    const o = r.o;
+    switch (r.t) {
+      case 0xFD: put(w.getUint16(o, true), w.getUint16(o + 2, true), sst[w.getUint32(o + 6, true)] ?? ""); break;
+      case 0x203: put(w.getUint16(o, true), w.getUint16(o + 2, true), w.getFloat64(o + 6, true)); break;
+      case 0x27E: put(w.getUint16(o, true), w.getUint16(o + 2, true), rk(o + 6)); break;
+      case 0xBD: { const row = w.getUint16(o, true), c0 = w.getUint16(o + 2, true), nn = (r.l - 6) / 6;
+        for (let i = 0; i < nn; i++) put(row, c0 + i, rk(o + 4 + i * 6 + 2)); break; }
+      case 0x204: case 0xD6: put(w.getUint16(o, true), w.getUint16(o + 2, true), str(o + 8, w.getUint16(o + 6, true), biff8)); break;
+      case 0x06: { const row = w.getUint16(o, true), col = w.getUint16(o + 2, true);
+        if (w.getUint16(o + 12, true) === 0xFFFF) { const k = wb[o + 6];
+          if (k === 0) pendingFormula = [row, col]; else if (k === 1) put(row, col, !!wb[o + 8]); }
+        else put(row, col, w.getFloat64(o + 6, true)); break; }
+      case 0x207: if (pendingFormula) { put(...pendingFormula, str(o + 2, w.getUint16(o, true), biff8)); pendingFormula = null; } break;
+      case 0x205: if (!wb[o + 7]) put(w.getUint16(o, true), w.getUint16(o + 2, true), !!wb[o + 6]); break;
+    }
+    if (r.t === 0x0A) break;
+  }
+  const width = rows.reduce((m, r) => Math.max(m, r ? r.length : 0), 0);
+  return rows.filter(Boolean).map(r => Array.from({ length: width }, (_, i) => r[i] ?? ""));
+}
+
+let PROMOS = [], PROMO_META = null, promoBy = new Map();
+const pKey = c => { c = String(c ?? "").trim(); return /^\d+$/.test(c) ? stripZeros(c) : c.toUpperCase(); };
+const ymd = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const today = () => ymd(new Date());
+const ymdTxt = n => String(n % 100).padStart(2, "0") + "/" + String(Math.floor(n / 100) % 100).padStart(2, "0") + "/" + Math.floor(n / 10000);
+function toYmd(v) {                     // n° de série Excel (jours depuis le 30/12/1899) ou « jj/mm/aaaa »
+  if (typeof v === "number" && v > 0) { const d = new Date(1899, 11, 30); d.setDate(d.getDate() + Math.round(v)); return ymd(d); }
+  const m = String(v ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (!m) return 0;
+  const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+  return y * 10000 + +m[2] * 100 + +m[1];
+}
+function indexPromos() {
+  promoBy = new Map();
+  for (const x of PROMOS) { const k = pKey(x.c); if (!promoBy.has(k)) promoBy.set(k, []); promoBy.get(k).push(x); }
+}
+function activePromo(code, day = today()) {   // promo en cours ce jour-là (la plus récente si plusieurs)
+  const l = code ? promoBy.get(pKey(code)) : null;
+  if (!l) return null;
+  let best = null;
+  for (const x of l) if (x.d0 <= day && day <= x.d1 && (!best || x.d0 > best.d0)) best = x;
+  return best;
+}
+const PROMO_COLS = ["c", "p", "n", "d0", "d1", "op"];
+async function savePromos() { try { await idb.set("promos", { meta: PROMO_META, rows: PROMOS }); } catch {} }
+function setPromos(rows, meta) { PROMOS = rows || []; PROMO_META = meta || null; indexPromos(); renderPromoStatus(); }
+function promoOps() {                    // opérations utiles : en cours, à venir, terminées depuis moins de 30 jours
+  const t = today(), ops = new Map();
+  for (const x of PROMOS) {
+    if (!ops.has(x.op)) ops.set(x.op, { op: x.op, d0: x.d0, d1: x.d1, rows: [] });
+    const o = ops.get(x.op); o.rows.push(x); o.d0 = Math.min(o.d0, x.d0); o.d1 = Math.max(o.d1, x.d1);
+  }
+  const list = [...ops.values()].map(o => ({ ...o, state: o.d0 > t ? "future" : o.d1 < t ? "done" : "now" }));
+  const order = { now: 0, future: 1, done: 2 };
+  return list.sort((a, b) => order[a.state] - order[b.state] || b.d0 - a.d0);
+}
+function renderPromoStatus() {
+  const el = $("promoStatus"); if (!el) return;
+  if (!PROMOS.length || !PROMO_META) { el.innerHTML = "Aucune promo chargée."; return; }
+  const ops = promoOps(), now = ops.filter(o => o.state === "now"), fut = ops.filter(o => o.state === "future");
+  const t = today(), nArt = new Set(PROMOS.filter(x => x.d0 <= t && t <= x.d1).map(x => pKey(x.c))).size;
+  const d = new Date(PROMO_META.date);
+  el.innerHTML = `<b>${esc(PROMO_META.name)}</b> · ${PROMO_META.bundle ? "fourni avec l'appli" : "chargé"} le ${d.toLocaleDateString("fr-FR")}<br>` +
+    `${now.length} opération${now.length > 1 ? "s" : ""} en cours (${fmt(nArt)} articles en promo aujourd'hui)` +
+    (fut.length ? ` · ${fut.length} à venir` : "");
+}
+$("promoInput").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const isXls = buf[0] === 0xD0 && buf[1] === 0xCF;
+    const rows = isXls ? readXls(buf) : parseCsv(decodeFile(buf)).rows;
+    const h = (rows[0] || []).map(x => String(x).trim().toLowerCase()), col = re => h.findIndex(x => re.test(x));
+    const C = { c: col(/^code$/), p: col(/^prix.?promo$/), n: col(/^prix.?normal$/), d0: col(/^date.?d[ée]but$/), d1: col(/^date.?fin$/), op: col(/^promo$|^op[ée]ration$/) };
+    if ([C.c, C.p, C.n, C.d0, C.d1].some(i => i < 0)) { toast("Ce fichier n'a pas les colonnes promo attendues (code, prixpromo, prixnormal, datedebut, datefin)", 5000); return; }
+    const old = new Date(); old.setDate(old.getDate() - 30); const limit = ymd(old);
+    const num = v => typeof v === "number" ? v : parsePrice(v);
+    let sansBaisse = 0; const out = [];
+    for (const r of rows.slice(1)) {
+      const x = { c: String(r[C.c] ?? "").trim(), p: num(r[C.p]), n: num(r[C.n]), d0: toYmd(r[C.d0]), d1: toYmd(r[C.d1]), op: C.op >= 0 ? String(r[C.op] ?? "").trim() : "" };
+      if (!x.c || !x.d0 || !x.d1 || x.d1 < limit) continue;      // anciennes promos : inutiles
+      if (!(x.p > 0 && x.n > 0 && x.p < x.n)) { sansBaisse++; continue; }   // prix promo = prix normal : prix normal
+      out.push(x);
+    }
+    const meta = { name: file.name, date: Date.now() };
+    setPromos(out, meta); await savePromos();
+    if (CUR_META) { CUR_META.rev = Date.now(); try { await idb.set("meta", CUR_META); } catch {} }   // la base de l'appareil devient la plus récente
+    renderList();
+    toast(`${fmt(out.length)} lignes promo gardées` + (sansBaisse ? ` · ${fmt(sansBaisse)} sans baisse de prix ignorées` : ""), 4500);
+  } catch (err) { toast("Fichier promo illisible : " + err.message, 5000); }
+});
+
 /* ---------- Mise à jour pour les équipes : zip Cloudflare + version locale, articles inclus ---------- */
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -1259,7 +1484,11 @@ $("btnShare").onclick = async () => {
 let LIST = LS.get("er_list", []);
 const saveList = () => { LS.set("er_list", LIST); renderBadge(); };
 const keyOf = a => (a.ean ? "E" + stripZeros(a.ean) : "C" + (a.code || a.lib));
-const labelPrice = a => (a.promo ? { big: a.promo, old: a.prix } : { big: a.prix, old: a.old || null });
+function labelPrice(a) {               // prix à imprimer aujourd'hui : promo du fichier promo, sinon prix soldé, sinon prix normal
+  const pr = a && a.code ? activePromo(a.code) : null;
+  if (pr) return { big: pr.p, old: pr.n, op: pr.op, end: pr.d1 };
+  return a.promo ? { big: a.promo, old: a.prix } : { big: a.prix, old: a.old || null };
+}
 
 /* ---------- Contenance → prix au kg / au litre (saisie par l'équipe, jamais déduite automatiquement) ---------- */
 const UM_UNITS = { kg: [1, "kg", "kg"], g: [0.001, "kg", "g"], gr: [0.001, "kg", "g"], mg: [1e-6, "kg", "mg"],
@@ -1295,14 +1524,15 @@ const ICO = {
   a5l: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="7" y="1" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="7" y="11.5" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M11 6h12M11 16.5h12" stroke="currentColor" stroke-width="2.5"/></svg>',
 };
 
-function addToList(a, qty = 1, manual = false) {
+function addToList(a, qty = 1, manual = false, price = null) {
   const k = keyOf(a);
   const ex = LIST.find(x => x.key === k);
   if (ex) return { item: ex, dup: true };
-  const lp = labelPrice(a);
+  // saisie à la main ou liste importée : on garde les prix donnés ; sinon prix du jour (promo comprise)
+  const lp = price || (manual ? { big: a.prix, old: a.old || null } : labelPrice(a));
   const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: k,
     ean: a.ean || "", code: a.code || "", ref: a.ref || "", lib: a.lib2 ? a.lib + "\n" + a.lib2 : (a.lib || ""),
-    prix: lp.big, old: lp.old, qty, manual, um: a.um || UM_MEMO[k] || null };
+    prix: lp.big, old: lp.old, qty, manual, um: a.um || UM_MEMO[k] || null, promoOp: lp.op || "", promoEnd: lp.end || 0 };
   LIST.unshift(item); saveList();
   return { item, dup: false };
 }
@@ -1312,7 +1542,44 @@ function renderBadge() {
   $("badge").textContent = n; $("badge").classList.toggle("hidden", n === 0);
 }
 
+function renderPromoOps() {
+  const box = $("promoOps"), ops = PROMOS.length ? promoOps() : [];
+  box.classList.toggle("hidden", !ops.length);
+  if (!ops.length) return;
+  const label = { now: "en cours", future: "à venir", done: "terminée" };
+  const found = o => o.rows.filter(x => lookup(x.c)).length;
+  const now = ops.filter(o => o.state === "now").length;
+  box.innerHTML = `<details${box.querySelector("details[open]") ? " open" : ""}><summary>🏷 Promos : ${now} opération${now > 1 ? "s" : ""} en cours</summary>
+    <p class="muted" style="font-size:13px;margin:6px 0">Ajoute d'un coup les articles d'une opération à la liste, sans les scanner.
+      Pour une opération terminée : réimprime leurs étiquettes au prix normal.</p>
+    ${ops.map(o => `<div class="opl"><div class="grow">Opération ${esc(o.op || "—")} · ${label[o.state]}
+      <small>${o.state === "done" ? "fin le " + ymdTxt(o.d1) : "du " + ymdTxt(o.d0) + " au " + ymdTxt(o.d1)} · ${fmt(found(o))} article${found(o) > 1 ? "s" : ""}</small></div>
+      <button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? "Prix normal" : "Ajouter"}</button></div>`).join("")}
+  </details>`;
+}
+$("promoOps").addEventListener("click", e => {
+  const b = e.target.closest("[data-op]"); if (!b) return;
+  const o = promoOps().find(x => x.op === b.dataset.op); if (!o) return;
+  let added = 0, dup = 0, miss = 0;
+  // ordre du fichier promo = ordre d'impression (premier ajouté = premier imprimé)
+  for (const x of o.rows) {
+    const a = lookup(x.c); if (!a) { miss++; continue; }
+    // opération en cours ou à venir : prix de l'opération ; terminée : prix du jour (normal, ou autre promo en cours)
+    const price = o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 };
+    const r = addToList(a, 1, false, price);
+    if (r.dup) {                         // déjà dans la liste : on met son prix à jour
+      const lp = price || labelPrice(a);
+      Object.assign(r.item, { prix: lp.big, old: lp.old, promoOp: lp.op || "", promoEnd: lp.end || 0 });
+      dup++;
+    } else added++;
+  }
+  saveList(); renderList();
+  toast(`${fmt(added)} article${added > 1 ? "s" : ""} ajouté${added > 1 ? "s" : ""}` + (dup ? ` · ${dup} déjà dans la liste (prix mis à jour)` : "") +
+    (miss ? ` · ${miss} absent${miss > 1 ? "s" : ""} du fichier articles` : ""), 4000);
+});
+
 function renderList() {
+  renderPromoOps();
   const F = FORMATS[FORMAT], n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / F.per);
   if (!LIST.length) {
     $("listCard").innerHTML = `<p class="muted" style="margin:0">Aucune étiquette pour l'instant. Scannez les produits sans étiquette en rayon.</p>`;
@@ -1323,7 +1590,7 @@ function renderList() {
   $("listCard").innerHTML = LIST.map(x => `
     <div class="item" data-id="${x.id}">
       <div class="info" data-act="edit">
-        <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}</div>
+        <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}${x.promoOp ? '<span class="tag">promo</span>' : ""}</div>
         <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}${x.ref ? " · réf. " + esc(x.ref) : ""}${x.um ? " · " + esc(x.um.t) + " → " + esc(umText(x)) : ""}</div>
       </div>
       <div class="p">${x.old ? `<span class="old" style="text-decoration:line-through;color:var(--muted);font-weight:400;font-size:12px">${fmt(x.old)}</span> ` : ""}${x.prix != null ? fmt(x.prix) : "—"}</div>
@@ -1400,6 +1667,7 @@ $("btnEditSave").onclick = () => {
   if (um === undefined) { toast("Contenance non comprise : écrivez par ex. 500 g, 1,5 L ou 75 cl", 3500); $("fUm").focus(); return; }
   memoUm(keyOf({ ean, code, lib }), um);
   if (editing) {
+    if (editing.prix !== prix || editing.old !== old) { editing.promoOp = ""; editing.promoEnd = 0; }
     Object.assign(editing, { lib, prix, old, ean, code, ref, qty, um, key: keyOf({ ean, code, lib }) });
   } else {
     const r = addToList({ ean, code, ref, lib, prix, old, um }, qty, true);
@@ -1453,7 +1721,8 @@ function showResult(a, state, item) {
       <div class="muted">${head}</div>
       <div class="row" style="margin-top:6px">
         <div class="grow"><div class="t">${esc(item.lib.replace("\n", " "))}</div>
-          <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}${item.ref ? " · réf. " + esc(item.ref) : ""}</div></div>
+          <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}${item.ref ? " · réf. " + esc(item.ref) : ""}</div>
+          ${item.promoOp ? `<div class="muted">🏷 En promo (op. ${esc(item.promoOp)}) jusqu'au ${ymdTxt(item.promoEnd)}</div>` : ""}</div>
         <div>${item.old ? `<span class="old">${fmt(item.old)}</span>` : ""}<span class="price">${noPrice ? "prix ?" : fmt(item.prix) + " XPF"}</span></div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -2186,7 +2455,7 @@ $("listImport").addEventListener("change", async e => {
     const a = { ean: digits(r[col("ean")]), code: (r[col("code")] || "").trim(), lib, prix, old: parsePrice(r[col("prix_barre")]),
       um: col("contenance") >= 0 ? (parseUm(r[col("contenance")]) || null) : null,
       ref: col("ref_fournisseur") >= 0 ? (r[col("ref_fournisseur")] || "").trim() : "" };
-    const res = addToList(a, Math.max(1, parseInt(r[col("quantite")], 10) || 1));
+    const res = addToList(a, Math.max(1, parseInt(r[col("quantite")], 10) || 1), false, { big: a.prix, old: a.old || null });
     if (!res.dup) n++;
   }
   renderList(); toast(`${n} article${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}`);

@@ -57,6 +57,21 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - La contenance est mémorisée par article sur l'appareil (`er_um`) et reprise aux scans suivants ;
   elle est incluse dans l'export / import CSV de la liste (colonne `contenance`).
 
+## Promotions (fichier `promo.xls`)
+- Fichier promo exporté du système de caisse, lu directement en `.xls` (Excel 97-2003) par l'appli, sans
+  bibliothèque externe (lecteur OLE2/BIFF intégré). Un `.csv` avec les mêmes colonnes est aussi accepté.
+- Colonnes lues : `code`, `prixpromo`, `prixnormal`, `datedebut`, `datefin`, `promo` (n° d'opération).
+  Le prix de revient (`prixrev`) et les autres colonnes ne sont jamais gardés.
+- Lignes gardées : opérations en cours, à venir, ou terminées depuis moins de 30 jours, et seulement si
+  prix promo < prix normal. Prix promo = prix normal → traité comme un prix normal (ligne ignorée).
+- Règle d'affichage : promo active à la date du jour (la plus récente si plusieurs) → prix promo en grand,
+  `prixnormal` du fichier promo barré, pastille PROMO sur l'A5. Ni date de fin ni n° d'opération sur l'étiquette
+  (la caisse applique la promo automatiquement). Sinon prix normal, sans prix barré.
+- Dans l'appli seulement : mention « En promo (op. …) jusqu'au … » au scan, et carte « Promos » en haut de
+  l'onglet Liste : « Ajouter » met d'un coup tous les articles d'une opération en cours ou à venir dans la liste,
+  au prix promo ; « Prix normal » (opération terminée) les remet au prix du jour pour réimprimer.
+- Les promos voyagent dans la base chiffrée diffusée aux équipes (bundle `promos`), comme les articles.
+
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
   Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :
@@ -100,7 +115,6 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   qrcode-generator 1.4.4, MIT). À trancher : la caisse bipe-t-elle l'EAN des réglettes ? cible du QR (fiche du site
   NPC ou fiche maison client + espace équipe protégé par le code) ? adresse courte NPC ? Ne pas poser en rayon avant
   que la fiche existe.
-- Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
 - Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
   Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc (« New deployment »).
 - Accès : écran de code dans l'appli (code partagé fixé par la direction, majuscules/minuscules indifférentes,
