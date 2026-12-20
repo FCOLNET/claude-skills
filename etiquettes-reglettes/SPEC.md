@@ -88,6 +88,12 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   et le mode douchette de l'application. Mise en service : `fiche-douchette-HR23.pdf`.
 
 ## Points ouverts
+- **QR code sur les réglettes (en attente, à reprendre)** : maquettes dans `maquettes-qr/`.
+  Variante 1 = QR 14 mm à la place du code-barres (la plus lisible) ; variante 2 = QR 10,6 mm + EAN resserré
+  (module 0,19 mm, lecture plus délicate). QR = adresse + code article (mode alphanumérique, ECC M ; générateur
+  qrcode-generator 1.4.4, MIT). À trancher : la caisse bipe-t-elle l'EAN des réglettes ? cible du QR (fiche du site
+  NPC ou fiche maison client + espace équipe protégé par le code) ? adresse courte NPC ? Ne pas poser en rayon avant
+  que la fiche existe.
 - Import d'un fichier promo (validé sur le principe) : en attente d'un exemple d'export.
 - Hébergement : Cloudflare Workers (fichiers statiques), https://etiquettes-npc.fcolnet.workers.dev,
   Mise à jour : redéposer le zip produit par l'appli sur le Worker etiquettes-npc (« New deployment »).
