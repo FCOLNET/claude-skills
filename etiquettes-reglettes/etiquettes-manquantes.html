@@ -957,12 +957,14 @@ function parseCsv(text) {
 
 // Pour chaque information, les noms de colonnes reconnus, du plus sûr au moins sûr.
 // Fichier « art_superviseur » : code, libelle, codebarre, prix_vente (jamais prix_revient ni prix_pondere).
+// Extraction complète de la table « article » (dbf) : code, libelle, codebarre, prixvent1 (jamais prixachat, prixrev,
+// prixpond ni dprixvent1) ; les articles en sommeil (sommeil = T) sont écartés, prixsolde ne compte que si solde = T.
 const FIELDS = [
   { key: "ean",   label: "Code-barres (EAN)",            req: false, re: [/^code.?barres?$/i, /gencod/i, /^ean/i, /gtin/i, /code.?barre|cod.?bar|barcode/i, /^cb$/i] },
   { key: "code",  label: "Code article",                  req: true,  re: [/^code$/i, /^code.?art/i, /^ref(erence)?.?art/i, /^article$/i, /^plu$/i, /code.?int/i] },
   { key: "lib",   label: "Libellé",                       req: true,  re: [/^libell?e$/i, /^lib$/i, /^d[ée]signation$/i, /^desig/i, /^libell?e/i, /^nom$/i, /descr/i] },
   { key: "lib2",  label: "Libellé ligne 2 (facultatif)",  req: false, re: [/^lib.*2$/i, /^desig.*2$/i] },
-  { key: "prix",  label: "Prix de vente",                 req: true,  re: [/^prix.?vente$/i, /prix.?vente/i, /^pvc?$/i, /^pv.?ttc$/i, /prix.?ttc/i, /^prix$/i, /^tarif$/i] },
+  { key: "prix",  label: "Prix de vente",                 req: true,  re: [/^prix.?vente$/i, /prix.?vente/i, /^prix.?vent\d?$/i, /^pvc?$/i, /^pv.?ttc$/i, /prix.?ttc/i, /^prix$/i, /^tarif$/i] },
   { key: "promo", label: "Prix promo (facultatif)",       req: false, re: [/promo/i, /^prix.?sold/i] },
 ];
 
@@ -978,15 +980,20 @@ function guessMapping(headers) {
   return m;
 }
 
-function buildArticles(rows, mapping) {
+const colIdx = (headers, re) => (headers || []).findIndex(h => re.test(String(h).trim()));
+const isSommeil = (r, iS) => iS >= 0 && String(r[iS] ?? "").trim().toUpperCase() !== "F";   // garde seulement les actifs
+function buildArticles(rows, mapping, headers = pending ? pending.headers : []) {
   const out = [];
+  const iS = colIdx(headers, /^sommeil$/i), iSol = colIdx(headers, /^solde$/i);
   for (const r of rows) {
+    if (isSommeil(r, iS)) continue;                 // article en sommeil (table article complète)
     const g = k => (mapping[k] >= 0 ? (r[mapping[k]] ?? "").replace(/\s+/g, " ").trim() : "");
     let prix = parsePrice(g("prix"));
     if (!(prix > 0)) prix = null;                   // prix à 0 dans le fichier : à saisir
     const lib = g("lib");
     if (!lib && prix == null) continue;
     let promo = parsePrice(g("promo"));
+    if (iSol >= 0 && String(r[iSol] ?? "").trim().toUpperCase() !== "T") promo = null;   // prix soldé hors période de solde
     if (!(promo > 0 && prix > 0 && promo < prix)) promo = null;
     const rawEan = g("ean").replace(/\s/g, "");
     const ean = /^\d{6,14}$/.test(rawEan) ? rawEan : "";   // codes internes du type 999999E000026 ignorés
@@ -1160,14 +1167,17 @@ function currentMapping() {
 }
 function renderMapPreview() {
   const m = currentMapping();
-  const sample = buildArticles(pending.rows.slice(0, 4), m);
+  const sample = buildArticles(pending.rows.slice(0, 2000), m).slice(0, 4);
+  const iS = colIdx(pending.headers, /^sommeil$/i);
+  const dormant = iS >= 0 ? pending.rows.filter(r => isSommeil(r, iS)).length : 0;
   const missing = FIELDS.filter(f => f.req && m[f.key] < 0).map(f => f.label);
   $("btnSaveMapping").disabled = missing.length > 0;
   $("mapPreview").innerHTML = (missing.length ? `<p style="color:var(--err)">À choisir : ${missing.join(", ")}</p>` : "") +
     `<table class="preview-tbl"><tr><th>Code</th><th>EAN</th><th>Libellé</th><th>Prix</th></tr>` +
     sample.map(a => `<tr><td>${esc(a.code)}</td><td>${esc(a.ean)}</td><td>${esc(a.lib)} ${esc(a.lib2)}</td>
       <td>${a.promo ? `<s>${fmt(a.prix)}</s> ${fmt(a.promo)}` : a.prix != null ? fmt(a.prix) : "?"}</td></tr>`).join("") +
-    `</table><p class="muted">${fmt(pending.rows.length)} lignes dans le fichier.</p>`;
+    `</table><p class="muted">${fmt(pending.rows.length)} lignes dans le fichier` +
+    (dormant ? ` : ${fmt(pending.rows.length - dormant)} articles actifs gardés, ${fmt(dormant)} en sommeil écartés.` : ".") + `</p>`;
 }
 $("btnSaveMapping").addEventListener("click", async () => {
   const m = currentMapping();

@@ -58,6 +58,9 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
   Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :
   le prix promo s'affiche en gros et le prix de vente est barré. Données stockées sur le téléphone uniquement.
+  Deux exports acceptés : « art_superviseur » (prix_vente) ou l'extraction complète de la table « article » (dbf,
+  `article.CSV`, prix = `prixvent1`) ; dans ce cas seuls les articles actifs (`sommeil` = F) sont gardés
+  (≈ 22 680 sur 110 000) et `prixsolde` n'est pris comme prix barré que si `solde` = T.
 - **Scanner** : caméra arrière, EAN-13 / EAN-8 / UPC-A. Lecteur natif du navigateur (Android) ou ZXing (iPhone).
   Bip + vibration ; un produit déjà dans la liste n'est pas ajouté deux fois (bouton « +1 étiquette »).
 - **Saisie à la main** : code-barres, code article (avec ou sans zéros) ou recherche par mots du libellé.
