@@ -65,7 +65,8 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - Lignes gardées : opérations en cours, à venir, ou terminées depuis moins de 30 jours, et seulement si
   prix promo < prix normal. Prix promo = prix normal → traité comme un prix normal (ligne ignorée).
 - Règle d'affichage : promo active à la date du jour (la plus récente si plusieurs) → prix promo en grand,
-  `prixnormal` du fichier promo barré, pastille PROMO sur l'A5. Ni date de fin ni n° d'opération sur l'étiquette
+  `prixnormal` du fichier promo barré, pastille PROMO sur l'A5, mot PROMO en rouge (Helvetica gras 12 pt,
+  X+4,5 / ligne de base Y+23,3) sur la réglette, dans le blanc entre le libellé et le code-barres. Ni date de fin ni n° d'opération sur l'étiquette
   (la caisse applique la promo automatiquement). Sinon prix normal, sans prix barré.
 - Dans l'appli seulement : mention « En promo (op. …) jusqu'au … » au scan, et carte « Promos » en haut de
   l'onglet Liste : « Ajouter » met d'un coup tous les articles d'une opération en cours ou à venir dans la liste,

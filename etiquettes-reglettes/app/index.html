@@ -180,6 +180,7 @@
   .label .code { position: absolute; left: 33.2mm; top: 34.7mm; font-size: 7.6pt; color: #333; }
   .label .ref { position: absolute; right: 4.6mm; top: 34.71mm; max-width: 21mm; font-size: 6.5pt; line-height: 1; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .label .um { position: absolute; right: 4.6mm; top: 32.35mm; font-size: 6.5pt; line-height: 1; color: #333; white-space: nowrap; }
+  .label .promo { position: absolute; left: 4.5mm; top: 19.72mm; font-size: 12pt; line-height: 1; font-weight: 700; color: #c8321f; letter-spacing: .3pt; }
   .label .code-lbl { position: absolute; left: 27.5mm; top: 27.6mm; font-size: 8pt; color: #333; }
 
   .a5sheet { display: block; background: #fff; margin: 0 auto; }
@@ -1603,6 +1604,7 @@ function labelHtml(it) {
     ${logoSvg}
     <div class="lib"><i class="cut1"></i><i class="cut2"></i>${esc(it.lib).replace(/\n/g, "<br>")}</div>
     ${it.old ? `<div class="old">${fmt(it.old)}</div>` : ""}
+    ${isPromo(it) ? `<div class="promo">PROMO</div>` : ""}
     <svg class="ybox" viewBox="0 0 30.2 15.6"><rect width="30.2" height="15.6" rx="1.2" fill="#ffd600"/></svg>
     <div class="price">${it.prix != null ? fmt(it.prix) : ""}</div>
     <div class="cur">XPF</div>
@@ -1757,6 +1759,11 @@ async function buildPdf(labels) {
       doc.setFontSize(11); const w = pdfNum(doc, it.old, X + 65.5, Y + 14.1);
       doc.setDrawColor(51, 51, 51); doc.setLineWidth(0.25); doc.line(X + 65.5 - w, Y + 12.8, X + 65.5, Y + 12.8);
     }
+    // Mot PROMO en rouge, dans le blanc entre le libellé et le code-barres
+    if (isPromo(it)) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...A5_RED);
+      doc.text("PROMO", X + 4.5, Y + 23.3, { charSpace: 0.1 });
+    }
     // Rectangle jaune derrière le prix
     doc.setFillColor(255, 214, 0); doc.roundedRect(X + 35.6, Y + 15.8, 30.2, 15.6, 1.2, 1.2, "F");
     // Prix
@@ -1797,6 +1804,7 @@ async function buildPdf(labels) {
   });
   return doc.output("blob");
 }
+const isPromo = it => it.old != null && it.prix != null && +it.old > +it.prix;
 const pdfTxt = s => String(s).replace(/\u202F/g, " ");
 
 /* =====================================================================
