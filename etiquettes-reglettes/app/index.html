@@ -188,7 +188,13 @@
   .fmtsel button { flex: 1; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 2px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.2; }
   .fmtsel button svg { display: block; margin: 0 auto 4px; }
   .fmtsel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
-  #promoOps summary { font-weight: 600; cursor: pointer; }
+  /* carte Promos : fond orange pour qu'on la voie, courte pulsation à l'ouverture de l'onglet */
+  #promoOps { background: #f57c00; color: #fff; animation: pulse 1.1s ease-in-out 3; }
+  #promoOps summary { font-weight: 700; cursor: pointer; font-size: 16.5px; }
+  #promoOps .opsBody { background: #fff; color: var(--ink); border-radius: 10px; padding: 4px 12px; margin-top: 10px; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 124, 0, .7); transform: scale(1); }
+    50% { box-shadow: 0 0 0 8px rgba(245, 124, 0, 0); transform: scale(1.02); } }
+  @media (prefers-reduced-motion: reduce) { #promoOps { animation: none; } }
   #todoCard h3 { margin: 0 0 2px; font-size: 16px; }
   #todoCard .opl { flex-wrap: wrap; }
   #todoCard details { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
@@ -1168,12 +1174,12 @@ function renderPromoOps() {
   const found = o => o.rows.filter(x => lookup(x.c)).length;
   const now = ops.filter(o => o.state === "now").length;
   box.innerHTML = `<details${box.querySelector("details[open]") ? " open" : ""}><summary>🏷 Promos : ${now} opération${now > 1 ? "s" : ""} en cours</summary>
-    <p class="muted" style="font-size:13px;margin:6px 0">Ajoute d'un coup les articles d'une opération à la liste, sans les scanner.
+    <div class="opsBody"><p class="muted" style="font-size:13px;margin:6px 0">Ajoute d'un coup les articles d'une opération à la liste, sans les scanner.
       Pour une opération terminée : réimprime leurs étiquettes au prix normal.</p>
     ${ops.map(o => `<div class="opl"><div class="grow">Opération ${esc(o.op || "—")} · ${label[o.state]}
       <small>${o.state === "done" ? "fin le " + ymdTxt(o.d1) : "du " + ymdTxt(o.d0) + " au " + ymdTxt(o.d1)} · ${fmt(found(o))} article${found(o) > 1 ? "s" : ""}</small></div>
       <button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? "Prix normal" : "Ajouter"}</button></div>`).join("")}
-  </details>`;
+  </div></details>`;
 }
 $("promoOps").addEventListener("click", e => {
   const b = e.target.closest("[data-op]"); if (!b) return;
