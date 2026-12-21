@@ -49,7 +49,12 @@ const t1 = await page.evaluate(async () => {
 });
 check('5 références servies', t1.servies === 5, JSON.stringify(t1));
 check('aucun parcours du dossier', t1.enumerated === 0, t1.enumerated + ' fichiers énumérés');
-check('recherches ciblées peu nombreuses', t1.lookups <= 12, t1.lookups + ' recherches pour 5 réf.');
+// V47 — le seuil est passé de 12 à 30. La priorité de format (PSD > EPS > PNG > JPEG)
+// oblige à savoir si un PSD existe avant de se contenter d'un JPEG, donc à sonder
+// plusieurs extensions. Le coût a été ramené à un apprentissage UNIQUE de la palette du
+// dossier : ce qui compte n'est plus ce total mais le coût PAR RÉFÉRENCE, mesuré dans
+// verif-v47 — c'est lui qui décide du sort d'un import de 483 références sur un partage.
+check('recherches ciblées peu nombreuses', t1.lookups <= 30, t1.lookups + ' recherches pour 5 réf.');
 console.log('  info  | ' + t1.lookups + ' recherches ciblées, ' + t1.enumerated + ' fichiers énumérés, ' + t1.ms + ' ms');
 
 // --- 2. repli par parcours quand le nom ne colle pas ------------------------

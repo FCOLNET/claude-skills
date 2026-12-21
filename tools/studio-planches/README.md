@@ -8,7 +8,7 @@ PDF / HTML / Excel / dossier prod HD.
 
 | Fichier | Rôle |
 |---|---|
-| `studio-planches-v46.html` | **version courante**, à utiliser |
+| `studio-planches-v47.html` | **version courante**, à utiliser |
 | `studio-planches-v11.html` | version d'origine, conservée comme référence |
 | `CHANGELOG.md` | ce qui a changé et pourquoi, version par version |
 | `test/` | vérifications automatisées (Chromium headless) |
@@ -41,6 +41,11 @@ l'historique git.
    il demande s'il faut **compléter** les références sans photo ou **remplacer** celles
    déjà posées : c'est ce second choix qui repasse une planche entière en haute
    résolution sans la refaire.
+   **Formats** : pour une même référence l'outil retient le **PSD**, sinon l'**EPS**,
+   sinon le **PNG**, sinon le **JPEG**. C'est ce fichier-là qui part dans le dossier prod
+   HD et dans la fusion — InDesign place un PSD avec ses calques et son détourage. La
+   vignette, elle, vient d'un fichier voisin décodable ou, à défaut, de la miniature
+   contenue dans le PSD ; un EPS seul n'a pas d'aperçu et la carte l'indique.
 4. **Contrôle des fonds** — « 🔍 Fonds photo » classe les visuels en détouré / uni /
    varié et indique la direction graphique atteignable. À faire avant d'arrêter la
    direction artistique.
@@ -99,7 +104,7 @@ l'historique git.
 ```bash
 cd test
 npm i playwright-core
-node verif-v46.mjs ../studio-planches-v46.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
+node verif-v47.mjs ../studio-planches-v47.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
 Chaque fichier `verif-*.mjs` couvre les correctifs de la version correspondante et
@@ -150,6 +155,11 @@ Pour une mise de côté longue, ou un changement de machine, doubler par un
   « Hiragino Kaku Gothic Std » ou « DIN Condensed » ne sont pas installées sur le poste
   qui ouvre le fichier, InDesign les signale manquantes. Les noms sont modifiables dans
   la fenêtre de génération.
+- **PSD et EPS ne s'affichent pas.** Aucun navigateur ne sait les décoder. L'outil les
+  retient comme fichiers de production et fabrique l'aperçu autrement — fichier voisin, ou
+  miniature interne du PSD. Un EPS sans voisin décodable n'aura donc pas de vignette, pas
+  plus qu'un PSD enregistré sans aperçu (décocher « Aperçus d'image » dans Photoshop) ;
+  le fichier part quand même dans les livrables.
 - **Aucun chemin en dur.** Un navigateur ne peut pas ouvrir `D:\\PHOTOS NPC` par son
   chemin : le dossier doit avoir été désigné dans une fenêtre de sélection. C'est la
   raison d'être des sources mémorisées, qui ramènent ce geste à un clic d'autorisation.

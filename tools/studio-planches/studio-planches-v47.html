@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Studio Planches Contacts — NPC (V46)</title>
+<title>Studio Planches Contacts — NPC (V47)</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -291,7 +291,7 @@
   <div class="formbox hidden" id="photoFolders" style="max-width:900px;margin:10px auto 0;padding:14px 18px"></div>
   <div class="pdfprog" id="pdfProg"></div>
   <div style="text-align:center"><button class="btn ghost hidden" id="cancelImport" style="padding:6px 18px;font-size:.75rem">✖ Interrompre l'import</button></div>
-  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide) — c'est la méthode à privilégier sur un partage réseau. À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Plusieurs dossiers de photos</b> (un serveur en basse définition, un disque externe en HD) : « 🎯 Chercher les photos » mémorise chaque dossier désigné et le repropose d'un clic la session suivante, et demande alors s'il faut <b>compléter</b> les références sans photo ou <b>remplacer</b> celles déjà posées — c'est ce second choix qui repasse une planche entière en haute résolution sans la refaire. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
+  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide) — c'est la méthode à privilégier sur un partage réseau. À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Formats</b> : pour une même référence l'outil prend le <b>PSD</b>, sinon l'<b>EPS</b>, sinon le <b>PNG</b>, sinon le <b>JPEG</b> — c'est le fichier de production qui part chez InDesign, qui place un PSD avec ses calques et son détourage. La vignette, elle, vient d'un fichier voisin décodable ou de la miniature contenue dans le PSD ; un EPS seul n'a pas d'aperçu et le dit. <b>Plusieurs dossiers de photos</b> (un serveur en basse définition, un disque externe en HD) : « 🎯 Chercher les photos » mémorise chaque dossier désigné et le repropose d'un clic la session suivante, et demande alors s'il faut <b>compléter</b> les références sans photo ou <b>remplacer</b> celles déjà posées — c'est ce second choix qui repasse une planche entière en haute résolution sans la refaire. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
   <div id="planches"></div>
   <div id="worktable" class="hidden"></div>
 </div>
@@ -340,7 +340,14 @@ const CACHE_MAX_DIM = 1200;       // largeur/hauteur max de la copie de travail 
 // V11 écrasait matchedFiles par la copie 1200px pour "libérer la mémoire" : un objet File
 // n'est qu'une référence disque/réseau (quelques octets en RAM), mais le dossier prod
 // livrait alors des vignettes 1200px à l'imprimeur. Corrigé.
-function workFile(code){ return localBlobs[code] || matchedFiles[code]; }
+// V47 — jamais un PSD ni un EPS : aucun navigateur ne sait les ouvrir, et tous les
+// appelants (vignette, PDF, planche HTML, catalogue web, sauvegarde) decodent. Mieux
+// vaut ne rien rendre que de les laisser echouer chacun a sa maniere.
+function workFile(code){
+  if (localBlobs[code]) return localBlobs[code];
+  const f=matchedFiles[code];
+  return (f && estOpaque(f.name)) ? null : f;
+}
 // Codes dont la photo provient d'un projet rouvert (.json) : ce sont des images
 // ré-encodées à ~1600px, ce n'est PAS du HD imprimeur. On le signale à l'export.
 const restoredPhotos = new Set();
@@ -1625,7 +1632,7 @@ const DRAG_CACHE_MAX = 24;
 const DRAG_DATA_DIM = 1400;
 async function prepareDragImage(code){
   if (!code || dragDataUrls.has(code)) return;
-  const f = localBlobs[code] || matchedFiles[code];
+  const f = workFile(code);
   if (!f) return;
   dragDataUrls.set(code, null);            // réserve la place : pas deux préparations en parallèle
   try{
@@ -2087,7 +2094,7 @@ function diagnosticGlisser(){
     l.push('— État de la sélection —');
     l.push('planches : '+PAGES.length+'   références : '+allCodes().length
           +'   vivier : '+POOL.length+'   réserve : '+RESERVE.length);
-    l.push('version  : V46   projet : '+(PROJET_NOM||'—'));
+    l.push('version  : V47   projet : '+(PROJET_NOM||'—'));
     return l.join('\n');
   };
   const verdict=()=>{
@@ -2627,7 +2634,7 @@ $('livrerBtn').addEventListener('click', montrerLivraison);
 // la luminance moyenne du pourtour et son écart-type.
 const fondAnalyse = {};   // code -> {moy, ec, verdict}
 async function analysePhoto(code){
-  const f=localBlobs[code]||matchedFiles[code];
+  const f=workFile(code);
   if (!f) return null;
   try{
     const bmp=await createImageBitmap(f);
@@ -2711,8 +2718,11 @@ async function controlerFonds(){
 // nul à l'écran comme à l'impression d'un catalogue.
 const CLIPBOARD_MAX_DIM = 3000;
 async function copyImageToClipboard(code){
-  const file=matchedFiles[code]||localBlobs[code];
-  if (!file) throw new Error('aucune photo sur cette vignette');
+  const file=workFile(code);
+  if (!file) throw new Error(matchedFiles[code]
+    ? 'cette référence est servie par un '+extDe(matchedFiles[code].name).slice(1).toUpperCase()
+      +', que le navigateur ne sait pas ouvrir — utilise « 🗂 Dossier prod HD » pour le récupérer'
+    : 'aucune photo sur cette vignette');
   if (!navigator.clipboard || !window.ClipboardItem) throw new Error('presse-papier image indisponible sur ce navigateur');
   let bmp=await createImageBitmap(file);
   const s=Math.min(1, CLIPBOARD_MAX_DIM/Math.max(bmp.width,bmp.height));
@@ -2780,6 +2790,21 @@ function setCardImage(code,file,manual,bulk,cardEl){
 }
 
 // Affiche la photo d'une carte en utilisant EN PRIORITÉ la copie locale (pas le fichier réseau).
+// V47 — une référence servie par un PSD ou un EPS sans aperçu possible garde un cadre
+// vide : sans explication, cela ressemble à une photo manquante alors que le fichier de
+// production est bien là et partira chez InDesign.
+function marquerSansApercu(code){
+  if (localBlobs[code]) return;
+  const f=matchedFiles[code];
+  if (!f || !estOpaque(f.name)) return;
+  const fmt=extDe(f.name).slice(1).toUpperCase();
+  cardsOf(code).forEach(card=>{
+    const n=card.querySelector('.photo-file');
+    if (n) n.textContent=fmt+' sans aperçu — le fichier part quand même';
+    card.classList.remove('missing');
+  });
+}
+
 function showCardPhoto(code){
   const cards=cardsOf(code);
   if (!cards.length) return;
@@ -2874,12 +2899,25 @@ function ingestProgress(txt){ const p=$('pdfProg'); if(p) p.textContent=txt||'';
 // Lit UNE fois le fichier (éventuellement réseau) et en fabrique une copie locale allégée.
 // C'est LA correction pour les photos sur \\serveur\partage : après cet appel, plus aucune
 // lecture réseau n'est nécessaire pour cette photo.
-async function cachePhotoLocally(code, file){
+async function cachePhotoLocally(code, file, apercu){
   try{
+    // V47 — un PSD ou un EPS ne se decode pas dans un navigateur. L'apercu vient donc
+    // d'un fichier voisin decodable quand le dossier en contient un, sinon de la
+    // miniature que Photoshop range dans le PSD lui-meme. L'original, lui, reste dans
+    // matchedFiles : c'est lui qui part chez InDesign.
+    let source=file;
+    if (estOpaque(file && file.name)){
+      source = apercu || null;
+      if (!source && extDe(file.name)==='.psd'){
+        const psd=await lirePsd(file);
+        if (psd && psd.thumb) source=psd.thumb;
+      }
+      if (!source) return null;   // pas d'apercu possible : la vignette le dira
+    }
     // On lit le fichier UNE SEULE FOIS (crucial sur un partage réseau) : on récupère les
     // octets en mémoire, puis on décode depuis ces octets — plus aucun accès au réseau.
-    let bmp, blobSrc=file;
-    try{ blobSrc=new Blob([await file.arrayBuffer()], {type:file.type||'image/jpeg'}); }
+    let bmp, blobSrc=source;
+    try{ blobSrc=new Blob([await source.arrayBuffer()], {type:source.type||'image/jpeg'}); }
     catch(e){ /* si la lecture directe échoue, on retombe sur le fichier d'origine */ }
     try{
       const probe=await createImageBitmap(blobSrc);
@@ -2904,6 +2942,7 @@ async function cachePhotoLocally(code, file){
       : await new Promise(res=>cv.toBlob(res,'image/jpeg',0.85));
     if (blob){
       blob.name = file.name;            // on conserve le nom pour les exports (zip, dossier HD)
+      blob.apercuDe = source!==file ? (source.name||'miniature PSD') : null;
       localBlobs[code]=blob;
       return blob;
     }
@@ -2913,7 +2952,7 @@ async function cachePhotoLocally(code, file){
 
 async function ingestFiles(list, remplace){
   if (_ingestBusy){ alert('Un import est deja en cours, patiente quelques secondes.'); return; }
-  const files=[...list].filter(f=>/\.(jpe?g|png|webp)$/i.test(f.name));
+  const files=[...list].filter(f=>/\.(psd|eps|jpe?g|png|webp)$/i.test(f.name));
   if (!files.length) return;
   _ingestBusy=true;
   _importCancel=false; setImportUI(true);
@@ -2934,32 +2973,44 @@ async function ingestFiles(list, remplace){
 
     const idx=buildMatchIndex();
     let added=0, byFourn=0, done=0;
-    // V46 — en mode « remplacer » il faut écraser la photo déjà posée, mais UNE SEULE FOIS
-    // par référence : sans ce garde-fou, un fichier « 063924 (1).jpg » viendrait écraser la
-    // photo principale que le tri ci-dessus vient tout juste de désigner comme la bonne.
-    const dejaVues=new Set();
     const BATCH=40;   // nb de fichiers traites avant de rendre la main au navigateur
 
     // PHASE 1 : appariement (rapide, aucune lecture du contenu des fichiers)
-    const toCache=[];
+    //
+    // V47 — un même produit peut exister en PSD, EPS, PNG et JPEG. On retient DEUX
+    // fichiers par référence : celui de PRODUCTION, par ordre de priorité imposé
+    // (PSD > EPS > PNG > JPEG), et le meilleur fichier DÉCODABLE, qui servira d'aperçu.
+    // Le score départage aussi les doublons « (1) », « (2) » à format égal : c'est ce
+    // qui empêche un doublon de prendre la place de la photo principale.
+    const toCache=[], apercus={};
+    const retenu=Object.create(null);   // code -> {prod, scoreP, apercu, scoreA, viaFourn}
     for (let i=0;i<files.length && !_importCancel;i+=BATCH){
       const slice=files.slice(i,i+BATCH);
       for (const f of slice){
         done++;
         const clean=stripDupSuffix(baseName(f.name));
         const hit=lookupCode(idx, clean);
-        if (hit && (remplace ? !dejaVues.has(hit.code) : !matchedFiles[hit.code])){
-          dejaVues.add(hit.code);
-          matchedFiles[hit.code]=f;      // on retient l'association, l'affichage vient en phase 2
-          restoredPhotos.delete(hit.code);  // photo fraîche du disque = vraie HD disponible
-          applyRefToCard(hit.code);      // désignation + prix depuis la base (ne remplit que le vide)
-          toCache.push(hit.code);
-          added++;
-          if (hit.viaFourn) byFourn++;
-        }
+        if (!hit) continue;
+        if (!remplace && matchedFiles[hit.code]) continue;
+        const s=scoreFichier(f.name);
+        const e=retenu[hit.code] || (retenu[hit.code]=
+          {prod:null, scoreP:Infinity, apercu:null, scoreA:Infinity, viaFourn:hit.viaFourn});
+        if (s < e.scoreP){ e.prod=f; e.scoreP=s; }
+        if (!estOpaque(f.name) && s < e.scoreA){ e.apercu=f; e.scoreA=s; }
       }
-      ingestProgress('🔍 Recherche des correspondances… '+done.toLocaleString('fr-FR')+' / '+files.length.toLocaleString('fr-FR')+' · '+added+' trouvée(s)');
+      ingestProgress('🔍 Recherche des correspondances… '+done.toLocaleString('fr-FR')+' / '+files.length.toLocaleString('fr-FR')+' · '+Object.keys(retenu).length+' trouvée(s)');
       await new Promise(r=>setTimeout(r,0));
+    }
+    for (const code of Object.keys(retenu)){
+      const e=retenu[code];
+      if (!e.prod) continue;
+      matchedFiles[code]=e.prod;         // fichier de production : c'est lui qui part chez InDesign
+      restoredPhotos.delete(code);       // photo fraîche du disque = vraie HD disponible
+      if (e.apercu && e.apercu!==e.prod) apercus[code]=e.apercu;
+      applyRefToCard(code);              // désignation + prix depuis la base (ne remplit que le vide)
+      toCache.push(code);
+      added++;
+      if (e.viaFourn) byFourn++;
     }
 
     // PHASE 2 : on lit chaque photo retenue UNE SEULE FOIS et on en garde une copie locale.
@@ -2967,7 +3018,7 @@ async function ingestFiles(list, remplace){
     // chaque scroll, chaque export relit le fichier à travers le réseau.
     // V12 : on GARDE le File d'origine dans matchedFiles (simple référence disque/réseau) —
     // c'est lui qui part au dossier prod HD ; l'affichage passe par la copie locale.
-    await cacheAndShow(toCache);
+    await cacheAndShow(toCache, apercus);
 
     refreshStats();   // UNE seule fois, en fin d'import
     ingestProgress('✅ '+added.toLocaleString('fr-FR')+' photo(s) associée(s) sur '+files.length.toLocaleString('fr-FR')+' lue(s)'+(byFourn?' · dont '+byFourn+' via code fournisseur':''));
@@ -2991,7 +3042,114 @@ async function ingestFiles(list, remplace){
 // SOLUTION : on ne choisit que le DOSSIER (aucune énumération), puis on demande au système
 // les seules photos dont les planches ont besoin, nom par nom.
 // 72 références = 72 recherches ciblées, au lieu de 20 000 fichiers lus pour rien.
-const PHOTO_EXTS = ['.jpg','.JPG','.jpeg','.png','.PNG','.webp','.JPEG','.WEBP'];
+// ============ FORMATS DE PRODUCTION (V47) ============
+// La photothèque contient le même produit en PSD, EPS, PNG et JPEG. L'ordre imposé est
+// PSD > EPS > PNG > JPEG : on prend le premier qui existe, le JPEG en dernier recours.
+// C'est le bon ordre pour InDesign, qui place nativement un PSD avec ses calques, sa
+// transparence et son détourage.
+//
+// Mais AUCUN navigateur ne sait décoder un PSD ni un EPS. On tient donc deux fichiers
+// par référence :
+//   · le fichier de PRODUCTION (matchedFiles) — celui qui part chez InDesign ;
+//   · un APERÇU décodable, dont est tirée la copie de travail (localBlobs) qui sert à
+//     la vignette, au PDF, à la planche HTML et au catalogue web.
+// L'aperçu vient d'un fichier voisin quand le dossier en contient un, sinon de la
+// miniature que Photoshop enregistre dans le PSD lui-même.
+
+// Rang de priorité : plus petit = préféré. Tout format inconnu passe en dernier.
+const FORMAT_RANG = {'.psd':0, '.eps':1, '.png':2, '.jpg':3, '.jpeg':3, '.webp':4};
+// Les formats qu'aucun navigateur ne sait ouvrir.
+const FORMAT_OPAQUE = new Set(['.psd', '.eps']);
+
+function extDe(nom){
+  const n=String(nom||'').toLowerCase();
+  const d=n.lastIndexOf('.');
+  return d>0 ? n.slice(d) : '';
+}
+function estOpaque(nom){ return FORMAT_OPAQUE.has(extDe(nom)); }
+// Score de choix entre plusieurs fichiers d'une même référence : le format d'abord,
+// puis le suffixe « (1) », « (2) » — une photo sans suffixe l'emporte sur son doublon.
+function scoreFichier(nom){
+  const r=FORMAT_RANG[extDe(nom)];
+  const d=Math.min(dupIndex(baseName(String(nom||''))) || 0, 999);
+  return (r===undefined ? 99 : r)*1000 + d;
+}
+
+// Lit l'en-tête d'un PSD : dimensions, résolution, et la miniature JPEG que Photoshop
+// y range (ressource image 1036, ou 1033 pour les fichiers anciens). Aucun décodage de
+// l'image elle-même — on ne lit que les premiers octets.
+//
+// Structure : en-tête 26 octets ('8BPS', version, 6 réservés, couches, hauteur, largeur,
+// profondeur, mode), puis les données de mode colorimétrique (longueur + données), puis
+// les ressources image (longueur + blocs). Chaque bloc : '8BIM', identifiant, un nom
+// Pascal complété à une longueur paire, une taille, les données complétées à une
+// longueur paire. Tout est en gros-boutiste.
+async function lirePsd(file){
+  try{
+    const max=Math.min(file.size, 8*1024*1024);   // la miniature est toujours au début
+    const buf=await file.slice(0, max).arrayBuffer();
+    const v=new DataView(buf);
+    if (v.byteLength<30) return null;
+    const sig=String.fromCharCode(v.getUint8(0),v.getUint8(1),v.getUint8(2),v.getUint8(3));
+    if (sig!=='8BPS') return null;
+    const h=v.getUint32(14), w=v.getUint32(18);
+    let p=26;
+    if (p+4>v.byteLength) return {w, h, dpi:72, thumb:null};
+    p+=4+v.getUint32(p);                       // données de mode colorimétrique
+    if (p+4>v.byteLength) return {w, h, dpi:72, thumb:null};
+    const fin=Math.min(p+4+v.getUint32(p), v.byteLength); p+=4;
+    let dpi=72, thumb=null;
+    while (p+12<=fin){
+      const b=String.fromCharCode(v.getUint8(p),v.getUint8(p+1),v.getUint8(p+2),v.getUint8(p+3));
+      if (b!=='8BIM') break;                   // ressources illisibles : on s'arrête là
+      const id=v.getUint16(p+4);
+      let q=p+6;
+      const nl=v.getUint8(q);
+      q+=1+nl; if ((1+nl)%2) q+=1;             // nom Pascal complété à une longueur paire
+      if (q+4>fin) break;
+      const taille=v.getUint32(q); q+=4;
+      if (id===1005 && q+4<=fin){
+        const r=v.getUint32(q)/65536;          // nombre à virgule fixe 16.16
+        if (r>1 && r<10000) dpi=r;
+      }
+      if ((id===1036||id===1033) && !thumb && taille>28 && q+28<=fin){
+        const fmt=v.getUint32(q), comp=v.getUint32(q+20);
+        // format 1 = JPEG. Le format 0 est une trame brute, qu'on laisse de côté.
+        if (fmt===1 && comp>0 && q+28+comp<=v.byteLength){
+          thumb=new Blob([buf.slice(q+28, q+28+comp)], {type:'image/jpeg'});
+        }
+      }
+      p=q+taille+(taille%2);
+    }
+    return {w, h, dpi, thumb};
+  }catch(e){ return null; }
+}
+
+// Un EPS porte sa taille en points dans son commentaire %%BoundingBox. Sa vignette
+// éventuelle est une TIFF ou une WMF, qu'un navigateur ne sait pas davantage ouvrir :
+// un EPS sans fichier voisin n'aura donc pas d'aperçu, et c'est dit sur la vignette.
+async function lireEps(file){
+  try{
+    const txt=await file.slice(0, Math.min(file.size, 65536)).text();
+    const m=txt.match(/%%(?:Hi?Res)?BoundingBox:\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/);
+    if (!m) return null;
+    const w=parseFloat(m[3])-parseFloat(m[1]), h=parseFloat(m[4])-parseFloat(m[2]);
+    return (w>0 && h>0) ? {w, h, dpi:72, thumb:null} : null;
+  }catch(e){ return null; }
+}
+
+// Taille réelle d'un fichier de production, sans le décoder. Sert au cadre InDesign.
+async function mesurerFichier(file){
+  const e=extDe(file && file.name);
+  if (e==='.psd') return await lirePsd(file);
+  if (e==='.eps') return await lireEps(file);
+  return null;
+}
+
+// V47 — l'ordre compte : la recherche ciblée essaie ces extensions dans l'ordre et
+// s'arrête au premier fichier trouvé. C'est lui qui applique PSD > EPS > PNG > JPEG.
+const PHOTO_EXTS = ['.psd','.PSD','.eps','.EPS','.png','.PNG',
+                    '.jpg','.JPG','.jpeg','.JPEG','.webp','.WEBP'];
 let _importCancel = false;
 
 function setImportUI(active){
@@ -3056,6 +3214,9 @@ function conventionLabel(kind, ext){
 // Le premier succès révèle la convention de nommage du dossier (forme + extension) :
 // on la réessaie en premier pour les références suivantes -> 1 recherche au lieu de ~40.
 let _prefBase=null, _prefExt=null;
+// Les extensions réellement présentes dans le dossier, dans l'ordre de priorité.
+// null tant qu'on ne sait pas : on sonde alors tout.
+let _palette=null;
 function candidateNames(code, fournMap){
   const out0=[];
   // V17 : le fichier source donne le nom exact -> une seule demande au système, sans deviner
@@ -3066,7 +3227,15 @@ function candidateNames(code, fournMap){
   }
   let bases=nameBases(code, fournMap);
   if (_prefBase) bases=[...bases.filter(b=>b.kind===_prefBase), ...bases.filter(b=>b.kind!==_prefBase)];
-  const exts=_prefExt ? [_prefExt, ...PHOTO_EXTS.filter(e=>e!==_prefExt)] : PHOTO_EXTS;
+  // V47 — on ne réordonne PLUS par l'extension reconnue : l'ordre de PHOTO_EXTS est la
+  // priorité de format imposée (PSD > EPS > PNG > JPEG), et un dossier mélangé la viderait
+  // de son sens s'il suffisait qu'un premier produit soit en JPEG pour que tous les
+  // suivants le soient aussi.
+  // En revanche on se limite à la PALETTE du dossier — les extensions qui y existent
+  // réellement, apprises une fois pendant la reconnaissance. Sans elle, chaque référence
+  // coûterait douze interrogations du partage réseau au lieu d'une ou deux, et c'est
+  // précisément ce que la recherche ciblée existe pour éviter.
+  const exts = (_palette && _palette.length) ? _palette : PHOTO_EXTS;
   const out=out0;
   for (const b of bases) for (const e of exts) out.push({name:b.value+e, kind:b.kind, ext:e});
   return out;
@@ -3074,23 +3243,33 @@ function candidateNames(code, fournMap){
 
 // Parcours du dossier (et sous-dossiers) — repli pour les références non trouvées par nom.
 // Asynchrone et interruptible : contrairement à la fenêtre de sélection, ne fige pas l'onglet.
-async function scanDirectory(dirHandle, wantedCodes, remplace){
+async function scanDirectory(dirHandle, wantedCodes, remplace, apercus){
   const idx=buildMatchIndex();
   const want=new Set(wantedCodes);
+  // V47 — on ne peut plus prendre le premier fichier rencontré : le PSD d'un produit
+  // peut apparaître après son JPEG dans le parcours. On retient donc le meilleur vu
+  // jusqu'ici, et on ne raye la référence de la liste que lorsqu'on tient le format de
+  // tête — sinon on continue de chercher mieux jusqu'au bout du dossier.
+  const retenu=Object.create(null);
   let seen=0, hits=0;
   async function walk(handle, depth){
     if (depth>4 || _importCancel || !want.size) return;
     for await (const entry of handle.values()){
       if (_importCancel || !want.size) return;
       if (entry.kind==='directory'){ await walk(entry, depth+1); continue; }
-      if (!/\.(jpe?g|png|webp)$/i.test(entry.name)) continue;
+      if (!/\.(psd|eps|jpe?g|png|webp)$/i.test(entry.name)) continue;
       seen++;
       const hit=lookupCode(idx, stripDupSuffix(baseName(entry.name)));
       if (hit && want.has(hit.code) && (remplace || !matchedFiles[hit.code])){
         try{
-          matchedFiles[hit.code]=await entry.getFile();
-          restoredPhotos.delete(hit.code);
-          want.delete(hit.code); hits++;
+          const f=await entry.getFile();
+          const s=scoreFichier(f.name);
+          const e=retenu[hit.code] || (retenu[hit.code]=
+            {prod:null, scoreP:Infinity, apercu:null, scoreA:Infinity});
+          if (s < e.scoreP){ e.prod=f; e.scoreP=s; }
+          if (!estOpaque(f.name) && s < e.scoreA){ e.apercu=f; e.scoreA=s; }
+          if (e.scoreP < 1000){ want.delete(hit.code); }   // PSD : rien ne fera mieux
+          hits=Object.keys(retenu).length;
         }catch(e){}
       }
       if (seen%40===0){
@@ -3100,18 +3279,26 @@ async function scanDirectory(dirHandle, wantedCodes, remplace){
     }
   }
   await walk(dirHandle, 0);
-  return hits;
+  for (const code of Object.keys(retenu)){
+    const e=retenu[code];
+    if (!e.prod) continue;
+    matchedFiles[code]=e.prod;
+    restoredPhotos.delete(code);
+    if (apercus && e.apercu && e.apercu!==e.prod) apercus[code]=e.apercu;
+  }
+  return Object.keys(retenu).length;
 }
 
 // Fabrique la copie de travail des photos trouvées et les affiche (phase commune aux 2 imports)
-async function cacheAndShow(codes){
+async function cacheAndShow(codes, apercus){
   const CONC=2;
   let cached=0, cursor=0;
   async function worker(){
     while (cursor < codes.length && !_importCancel){
       const code=codes[cursor++];
-      await cachePhotoLocally(code, matchedFiles[code]);
+      await cachePhotoLocally(code, matchedFiles[code], apercus && apercus[code]);
       showCardPhoto(code);
+      marquerSansApercu(code);
       applyRefToCard(code);
       cached++;
       ingestProgress('📥 Préparation des photos… '+cached+' / '+codes.length);
@@ -3131,7 +3318,21 @@ async function detectConvention(dir, sample, fournMap){
       if (_importCancel) return null;
       try{
         await dir.getFileHandle(cand.name);
-        return {kind:cand.kind, ext:cand.ext, code};
+        // V47 — on tient une référence servie : on sonde pour ELLE toutes les autres
+        // extensions, ce qui révèle la palette du dossier. C'est un coût unique, qui
+        // remplace celui qu'on paierait sur chacune des centaines de références
+        // suivantes. Un produit n'ayant pas tous les formats, on garde aussi les
+        // extensions de même format dans l'autre casse : le dossier peut écrire
+        // « .PSD » pour l'un et « .psd » pour l'autre.
+        const palette=[cand.ext];
+        for (const autre of candidateNames(code, fournMap)){
+          if (_importCancel) break;
+          if (autre.kind!==cand.kind || autre.ext===cand.ext) continue;
+          try{ await dir.getFileHandle(autre.name); palette.push(autre.ext); }catch(e){}
+        }
+        const vues=new Set(palette.map(e=>e.toLowerCase()));
+        _palette=PHOTO_EXTS.filter(e=>vues.has(e.toLowerCase()));
+        return {kind:cand.kind, ext:cand.ext, code, palette:_palette};
       }catch(e){ /* NotFoundError : candidat suivant */ }
     }
     await new Promise(r=>setTimeout(r,0));   // l'onglet reste réactif pendant la reconnaissance
@@ -3414,7 +3615,11 @@ async function targetedImport(dirDonne, remplace){
   try{
     const fournMap=fournByCode();
     const found=[]; let notFound=[];
-    _prefBase=null; _prefExt=null;
+    // Les aperçus trouvés en chemin. La recherche ciblée s'arrête au premier format de
+    // la priorité et ne voit donc pas les voisins : pour un PSD, l'aperçu viendra de sa
+    // miniature interne. Le parcours de dossier, lui, les voit tous et les transmet.
+    const apercus={};
+    _prefBase=null; _prefExt=null; _palette=null;
 
     // PHASE 0 — reconnaissance du nommage du dossier.
     // On essaie toutes les formes (code article, variantes de zéros, réf. fournisseur et
@@ -3477,13 +3682,13 @@ async function targetedImport(dirDonne, remplace){
           +'Parcourir le dossier et ses sous-dossiers pour les retrouver ?\n'
           +'(plus long, mais interruptible — l\'onglet reste utilisable)')){
         ingestProgress('🔎 Parcours du dossier…');
-        const extra=await scanDirectory(dir, notFound, remplace);
+        const extra=await scanDirectory(dir, notFound, remplace, apercus);
         for (const c of notFound) if (matchedFiles[c] && !found.includes(c)) found.push(c);
         if (extra) ingestProgress(extra+' photo(s) retrouvée(s) par parcours');
       }
     }
 
-    if (found.length) await cacheAndShow(found);
+    if (found.length) await cacheAndShow(found, apercus);
     refreshStats();
     const restant=allCodes().filter(c=>!matchedFiles[c] && !String(c).startsWith('SLOT')).length;
     ingestProgress((_importCancel?'⏹ Import interrompu · ':'✅ ')+found.length+' photo(s) chargée(s)'
@@ -3975,7 +4180,7 @@ async function buildMergePackage(mode){
     if (mode==='hd'){
       blob=matchedFiles[code]||localBlobs[code];
     } else {
-      blob=await reencode(matchedFiles[code]||localBlobs[code], 2000);
+      blob=await reencode(workFile(code)||matchedFiles[code], 2000);
       if (!blob) blob=localBlobs[code]||matchedFiles[code];
     }
     // STORE : un JPEG est déjà compressé, le recompresser coûte du temps pour rien
@@ -4358,7 +4563,8 @@ const IDML_BACKING='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 // C'est ce qui rend le calcul d'échelle fiable. Pour l'impression finale, le dossier
 // prod HD reste la source.
 async function idmlPhoto(code){
-  const src=matchedFiles[code]||localBlobs[code];
+  // V48 reliera le PSD lui-même ; ici on reste sur une image que le canvas sait lire.
+  const src=workFile(code);
   if (!src) return null;
   try{
     const probe=await createImageBitmap(src);
@@ -5161,7 +5367,7 @@ async function buildProject(includePhotos, opts){
     }
   }
   return {
-    _type:'studio-planches-projet', _version:PROJET_VERSION, _outil:'V46',
+    _type:'studio-planches-projet', _version:PROJET_VERSION, _outil:'V47',
     nom: PROJET_NOM,
     date:new Date().toISOString(),
     // V26 : nb de pages de catalogue et niveaux de mise en avant appartiennent à la planche

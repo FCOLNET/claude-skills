@@ -6,7 +6,7 @@ non-régression cumulés.
 
 ```bash
 npm i playwright-core
-node verif-v46.mjs ../studio-planches-v46.html \
+node verif-v47.mjs ../studio-planches-v47.html \
      node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
@@ -25,7 +25,7 @@ Jouer toutes les suites :
 
 ```bash
 for f in $(ls verif-v*.mjs | sort -t v -k3 -n); do
-  node "$f" ../studio-planches-v46.html \
+  node "$f" ../studio-planches-v47.html \
        node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 done
 ```

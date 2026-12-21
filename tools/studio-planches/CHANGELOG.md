@@ -1,5 +1,54 @@
 # Studio Planches Contacts — journal des versions
 
+## V47 — le bon format part chez InDesign, et la vignette existe quand même
+
+La photothèque contient le même produit en PSD, EPS, PNG et JPEG. L'ordre imposé par la
+responsable communication est **PSD > EPS > PNG > JPEG** : le premier qui existe, le JPEG
+en dernier recours. C'est le bon ordre, et pas seulement pour la qualité — InDesign place
+un PSD nativement, avec ses calques, sa transparence et son détourage.
+
+Jusqu'ici l'outil ignorait purement et simplement les PSD et les EPS : ils étaient filtrés
+à l'import, aux trois endroits où un nom de fichier est examiné.
+
+**La difficulté n'est pas la priorité, c'est la conséquence.** Aucun navigateur ne sait
+décoder un PSD ni un EPS. Or la vignette, la planche PDF, la planche HTML et le catalogue
+web décodent tous. Retenir le PSD et s'arrêter là aurait vidé la planche de contacts de
+son contenu. L'outil tient donc **deux fichiers par référence** :
+
+| | fichier | destination |
+|---|---|---|
+| Production | PSD → EPS → PNG → JPEG | le dossier prod HD, la fusion, demain le lien IDML |
+| Aperçu | le meilleur fichier décodable | vignette, PDF, planche HTML, catalogue web |
+
+L'aperçu vient d'un fichier voisin quand le dossier en contient un — un JPEG de 900 px
+vaut mieux qu'une miniature. Sinon il est **extrait du PSD lui-même** : Photoshop y range
+une miniature JPEG dans la ressource image 1036, et le lecteur ajouté ici la sort sans
+décoder l'image, en lisant seulement l'en-tête et les blocs de ressources. Un EPS seul
+n'a pas d'aperçu possible — sa vignette interne est une TIFF ou une WMF — et la carte le
+dit au lieu de ressembler à une photo manquante.
+
+Le même lecteur donne les dimensions et la résolution du PSD, et le `%%BoundingBox` de
+l'EPS donne la taille en points. C'est ce qui permettra, à la version suivante, de poser
+un cadre InDesign à la bonne échelle autour d'un fichier que le navigateur n'ouvre pas.
+
+**Le coût de la priorité, et comment il a été ramené.** Savoir si un PSD existe avant de
+se contenter d'un JPEG oblige à interroger le partage pour plusieurs extensions. Le
+premier jet faisait passer la recherche ciblée de 6 à 42 interrogations pour cinq
+références — sur 483 références d'un partage réseau, c'est précisément ce que cette
+recherche avait été écrite pour éviter. L'outil apprend donc une fois, sur la première
+référence servie, **quelles extensions existent réellement dans ce dossier**, et ne sonde
+plus que celles-là. Le total retombe à 23 pour cinq références, dont un apprentissage
+unique : le coût par référence suivante est revenu à une interrogation ou deux, et c'est
+ce coût marginal que le contrôle mesure désormais, plutôt qu'un total qui mélange les deux.
+
+17 contrôles dédiés, dont des PSD fabriqués octet par octet — en-tête, ressource de
+résolution, miniature JPEG réelle — parce qu'un fichier factice se serait laissé lire trop
+facilement. Régression complète : 267 contrôles, 25 suites.
+
+**Reste pour la suite :** l'export IDML ré-encode encore les photos en JPEG. Tant qu'il le
+fait, c'est un JPEG qui arrive dans InDesign, et la priorité PSD ne sert que le dossier
+prod HD et la fusion.
+
 ## V46 — plusieurs dossiers de photos, et le droit de repasser par-dessus
 
 Les photos importées arrivaient en résolution insuffisante, et la responsable
