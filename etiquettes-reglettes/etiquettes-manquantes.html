@@ -377,7 +377,7 @@
     <div class="card" id="stockCard">
       <h2>Mon magasin et les stocks</h2>
       <table class="map"><tr><td>Magasin de cet appareil</td><td><select id="storeSel" style="width:100%"></select></td></tr></table>
-      <p class="muted" style="margin:6px 0 10px">Sert pour le stock affiché au scan et pour les listes de ruptures et de casse envoyées par mail.</p>
+      <p class="muted" style="margin:6px 0 10px">Sert pour le stock affiché au scan et pour les listes de ruptures envoyées par mail.</p>
       <div id="stockStatus" class="muted">Aucun stock chargé.</div>
       <label class="btn secondary block" style="margin-top:12px">
         📦 Charger le fichier stocks (export superviseur)
@@ -2852,9 +2852,10 @@ function stockHtml(a) {
 /* =====================================================================
    Modes : étiquettes, ruptures, casse / démarque, consultation (prix et stock sans rien ajouter)
    ===================================================================== */
+const CASSE_ON = false;                    // casse / démarque retirée pour l'instant (passer à true pour la remettre)
 const MODES = {
   etiq: { nom: "Étiquettes", ico: "🏷" }, rupt: { nom: "Ruptures", ico: "📭" },
-  casse: { nom: "Casse", ico: "💥" }, info: { nom: "Consulter", ico: "🔎" } };
+  ...(CASSE_ON ? { casse: { nom: "Casse", ico: "💥" } } : {}), info: { nom: "Consulter", ico: "🔎" } };
 let MODE = MODES[LS.get("er_mode", "etiq")] ? LS.get("er_mode", "etiq") : "etiq";
 const listMode = () => (MODE === "info" ? "etiq" : MODE);
 const MOTIFS = ["Cassé", "Abîmé", "Périmé (DLC)", "Vol constaté", "Autre"];
@@ -2871,7 +2872,7 @@ function renderModes() {
   const b = (k, sel) => `<button data-mode="${k}" class="${k === sel ? "on" : ""}"><span class="ic">${MODES[k].ico}</span>${MODES[k].nom}` +
     (k !== "info" && countOf(k) ? `<i>${countOf(k)}</i>` : "") + `</button>`;
   $("modeSelScan").innerHTML = Object.keys(MODES).map(k => b(k, MODE)).join("");
-  $("modeSelList").innerHTML = ["etiq", "rupt", "casse"].map(k => b(k, listMode())).join("");
+  $("modeSelList").innerHTML = ["etiq", "rupt", "casse"].filter(k => MODES[k]).map(k => b(k, listMode())).join("");
   $("motifSel").classList.toggle("hidden", MODE !== "casse");
   $("motifSel").innerHTML = `<span class="muted">Motif :</span>` + MOTIFS.map(m => `<button data-motif="${esc(m)}" class="${m === MOTIF ? "on" : ""}">${esc(m)}</button>`).join("");
   $("btnFreeEntry").classList.toggle("hidden", MODE !== "etiq");
@@ -2921,7 +2922,7 @@ function showInfo(a) {
     <div class="row" style="margin-top:10px;flex-wrap:wrap">
       <button class="btn secondary grow" data-q="etiq">+ Étiquette</button>
       <button class="btn secondary grow" data-q="rupt">+ Rupture</button>
-      <button class="btn secondary grow" data-q="casse">+ Casse</button></div>
+      ${CASSE_ON ? `<button class="btn secondary grow" data-q="casse">+ Casse</button>` : ""}</div>
     ${STOCK.meta ? `<button class="btn ghost" data-q="stk" style="margin-top:4px">📦 Voir les stocks de tous les magasins</button>` : ""}</div>`;
   $("lastResult").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
     const m = b.dataset.q;

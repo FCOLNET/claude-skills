@@ -100,13 +100,16 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   libellé, code, référence, EAN ; tout cocher / décocher sur les lignes filtrées ; « déjà dans la liste » signalé).
   Seuls les articles cochés d'une mise à jour sortent des « prix changés ».
 
-## Modes : étiquettes, ruptures, casse, consulter
-- Sélecteur en haut du Scanner (4 modes) et de la Liste (3 listes). Le mode choisi décide de ce que fait chaque bip
+## Modes : étiquettes, ruptures, consulter (casse retirée pour l'instant)
+- **Casse / démarque retirée le 21/12/2026** pour garder l'outil simple : le code reste en place,
+  désactivé par `CASSE_ON = false` dans `app/index.html` (repasser à `true` pour la remettre). Un appareil
+  resté en mode casse repart en mode étiquettes.
+- Sélecteur en haut du Scanner (3 modes) et de la Liste (2 listes). Le mode choisi décide de ce que fait chaque bip
   (douchette, photo, saisie). Couleur du bouton de scan propre au mode. Mémorisé (`er_mode`).
-- Étiquettes : inchangé. Consulter : prix (promo comprise) et stock, rien n'est ajouté ; raccourcis + Étiquette / + Rupture / + Casse.
+- Étiquettes : inchangé. Consulter : prix (promo comprise) et stock, rien n'est ajouté ; raccourcis + Étiquette / + Rupture (+ Casse si réactivée).
 - Ruptures (`er_rupt`) : bip = +1 ; liste avec quantité et stock du magasin. Mail en deux parties : « en stock théorique,
   à remonter de la réserve » et « stock à zéro, à commander ou vérifier ».
-- Casse / démarque (`er_casse`) : motif choisi avant de biper (Cassé, Abîmé, Périmé (DLC), Vol constaté, Autre ; `er_motif`),
+- Casse / démarque (`er_casse`, désactivée) : motif choisi avant de biper (Cassé, Abîmé, Périmé (DLC), Vol constaté, Autre ; `er_motif`),
   modifiable par ligne ; valeur au prix de vente du jour (jamais le prix de revient). Mail groupé par motif avec totaux.
 - Envoi : `mailto:` (adresse mémorisée par liste, `er_mail_rupt` / `er_mail_casse`), corps texte limité à 6 000 caractères ;
   bouton « Fichier » : CSV (partage du téléphone, sinon téléchargement). Après l'envoi, proposition de vider la liste.
