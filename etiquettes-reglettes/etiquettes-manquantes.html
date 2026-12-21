@@ -163,6 +163,24 @@
   .stockbox .swarn { color: #8a6d00; font-size: 12px; margin-top: 4px; }
   .stockbox .swarn.late { color: #b23c17; font-weight: 600; }
   .item .motifsel { margin-top: 4px; font-size: 13px; padding: 3px 6px; }
+  /* onglet Stocks : tableau article × magasin, comme dans le programme de gestion */
+  #stockQ { width: 100%; }
+  .stkopt { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0 0; color: var(--muted); }
+  .stkopt input { width: 18px; height: 18px; accent-color: var(--brand); }
+  #stockTblCard { padding: 0; overflow: hidden; }
+  .stkwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.stk { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+  table.stk th, table.stk td { padding: 7px 5px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  table.stk th { background: #f3f1ee; font-size: 11.5px; font-weight: 700; color: #444; position: sticky; top: 0; }
+  table.stk .l { text-align: left; white-space: normal; min-width: 118px; max-width: 132px; position: sticky; left: 0; background: #fff; box-shadow: 1px 0 0 var(--line); z-index: 1; }
+  table.stk th.l { background: #f3f1ee; z-index: 2; }
+  table.stk td.l b { display: block; font-size: 12px; text-transform: uppercase; line-height: 1.25; }
+  table.stk td.l small { color: var(--muted); font-size: 11px; }
+  table.stk .me { background: #fff3cd; font-weight: 700; }
+  table.stk th.me { background: #ffe08a; }
+  table.stk .neg { color: #b23c17; }
+  table.stk .pv { color: var(--brand-dark); font-weight: 700; }
+  .stkinfo { padding: 10px 12px; font-size: 12.5px; color: var(--muted); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   .toast {
@@ -318,6 +336,16 @@
     <div class="card summary hidden" id="otherSummary"></div>
   </section>
 
+  <!-- ===================== STOCKS ===================== -->
+  <section id="view-stock" class="hidden">
+    <div class="card">
+      <input type="search" id="stockQ" placeholder="Libellé, code, référence ou code-barres" autocomplete="off" enterkeyhint="search">
+      <label class="stkopt"><input type="checkbox" id="stockOnly" checked> Seulement les articles en stock quelque part</label>
+      <div class="stockbox" style="margin-top:8px;padding:6px 10px"><div class="swarn" id="stockDate" style="margin:0"></div></div>
+    </div>
+    <div class="card" id="stockTblCard"><div class="stkinfo">Tapez au moins 2 lettres (ex. « passoire ») ou bipez un code-barres.</div></div>
+  </section>
+
   <!-- ===================== ARTICLES ===================== -->
   <section id="view-data" class="hidden">
     <div class="card">
@@ -420,6 +448,7 @@
 <nav class="tabs">
   <button data-view="scan" class="active"><span class="ico">📷</span>Scanner</button>
   <button data-view="list"><span class="ico">☰</span>Liste<span class="badge hidden" id="badge">0</span></button>
+  <button data-view="stock"><span class="ico">📦</span>Stocks</button>
   <button data-view="data"><span class="ico">⚙︎</span>Articles</button>
 </nav>
 
@@ -2806,7 +2835,7 @@ $("siteNames").addEventListener("change", e => {
 const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? SITE_DEF.map(() => 0) : null);
 function stockHtml(a) {
   const s = stockOf(a); if (!s) return "";
-  const v = i => Math.max(0, s[i] || 0);
+  const v = i => s[i] || 0;                // comme dans le programme : stock théorique, négatif compris
   const others = SHOPS.filter(i => i !== STORE).map(i => `${esc(siteName(i))} <b>${fmt(v(i))}</b>`).join(" · ");
   const old = Date.now() - STOCK.meta.date > 36 * 3600e3;
   return `<div class="stockbox">
@@ -2888,9 +2917,11 @@ function showInfo(a) {
     <div class="row" style="margin-top:10px;flex-wrap:wrap">
       <button class="btn secondary grow" data-q="etiq">+ Étiquette</button>
       <button class="btn secondary grow" data-q="rupt">+ Rupture</button>
-      <button class="btn secondary grow" data-q="casse">+ Casse</button></div></div>`;
+      <button class="btn secondary grow" data-q="casse">+ Casse</button></div>
+    ${STOCK.meta ? `<button class="btn ghost" data-q="stk" style="margin-top:4px">📦 Voir les stocks de tous les magasins</button>` : ""}</div>`;
   $("lastResult").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
     const m = b.dataset.q;
+    if (m === "stk") { $("stockQ").value = a.code; showView("stock"); return; }
     if (m === "etiq") { const r = addToList(a); if (r.dup) { r.item.qty++; saveList(); } }
     else addOther(m, a);
     renderModes(); toast(`Ajouté : ${MODES[m].nom.toLowerCase()}${m === "casse" ? " (" + MOTIF + ")" : ""}`);
@@ -3012,11 +3043,42 @@ async function shareReport(m, rep) {
   await saveFile(name, blob);
 }
 
+/* ---------- Onglet Stocks : recherche et tableau article × magasin ---------- */
+const shortSite = i => { const n = siteName(i); return n.length > 10 ? n.slice(0, 9) + "." : n; };
+function renderStockView() {
+  const q = $("stockQ").value.trim();
+  $("stockQ").setAttribute("inputmode", scanMode ? "none" : "search");
+  $("stockDate").className = "swarn" + (STOCK.meta && Date.now() - STOCK.meta.date > 36 * 3600e3 ? " late" : "");
+  $("stockDate").textContent = STOCK.meta ? `⚠ Stock théorique au ${dateTxt(STOCK.meta.date)} : il a pu bouger depuis.` : "Aucun stock chargé : la direction doit diffuser le fichier stocks.";
+  const box = $("stockTblCard");
+  if (!STOCK.meta) { box.innerHTML = ""; return; }
+  if (q.length < 2 && !/^\d+$/.test(q)) { box.innerHTML = `<div class="stkinfo">Tapez au moins 2 lettres (ex. « passoire ») ou bipez un code-barres.</div>`; return; }
+  const exact = lookup(q), only = $("stockOnly").checked;
+  let found = exact ? [exact] : search(q, 3000);
+  const has = a => { const s = STOCK.by.get(pKey(a.code)); return s && s.some(Boolean); };
+  const total = found.length;
+  if (only && !exact) found = found.filter(has);
+  const MAX = 150, shown = found.slice(0, MAX);
+  const cols = STORE ? [STORE, 0, ...SHOPS.filter(i => i !== STORE)] : [0, ...SHOPS];   // son magasin d'abord, toujours visible
+  const cell = (s, i) => { const v = s ? s[i] || 0 : 0; return `<td class="${i === STORE ? "me" : ""}${v < 0 ? " neg" : ""}">${v ? fmt(v) : ""}</td>`; };
+  box.innerHTML = !shown.length ? `<div class="stkinfo">Aucun article${only && total ? " en stock" : ""} pour « ${esc(q)} »${only && total ? ` (${plural(total, "article")} sans stock : décochez l'option)` : ""}.</div>` :
+    `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}</div>
+    <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}</tr></thead><tbody>` +
+    shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a);
+      return `<tr><td class="l"><b>${esc(a.lib)}</b><small>${esc(a.code)}${a.ref ? " · " + esc(a.ref) : ""}</small></td>` +
+        `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}</tr>`; }).join("") + `</tbody></table></div>`;
+}
+let stockTimer = null;
+$("stockQ").addEventListener("input", () => { clearTimeout(stockTimer); stockTimer = setTimeout(renderStockView, 200); });
+$("stockQ").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(stockTimer); renderStockView(); if (!scanMode) $("stockQ").blur(); else $("stockQ").select(); } });
+$("stockOnly").addEventListener("change", renderStockView);
+
 function showView(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
-  ["scan", "list", "data"].forEach(x => $("view-" + x).classList.toggle("hidden", x !== v));
+  ["scan", "list", "stock", "data"].forEach(x => $("view-" + x).classList.toggle("hidden", x !== v));
   if (v !== "scan" && scanning) stopCamera();
   if (v === "list") renderList();
+  if (v === "stock") { renderStockView(); if (scanMode) setTimeout(() => $("stockQ").focus(), 50); }
   window.scrollTo(0, 0);
   if (v === "scan" && scanMode) setTimeout(() => mi.focus(), 50);
 }

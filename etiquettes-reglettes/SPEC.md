@@ -107,6 +107,10 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - Date du stock = date de modification du fichier ; toujours affichée (« stock théorique au … : il a pu bouger depuis »),
   en rouge au-delà de 36 h. Stocks négatifs affichés à 0.
 - Magasin de l'appareil (`er_store`) choisi une fois ; noms des sites modifiables par la direction (`er_sites2`), diffusés.
+- Onglet « Stocks » : recherche (libellé, code, référence, code-barres ; douchette acceptée) et tableau article × site
+  comme dans le programme de gestion (prix, puis le magasin de l'appareil en jaune, l'entrepôt et les autres magasins ;
+  0 laissé vide, négatifs en rouge). Option « seulement les articles en stock quelque part » ; 150 lignes au plus.
+  Depuis le mode Consulter : « Voir les stocks de tous les magasins ».
 - Les stocks voyagent dans la base chiffrée (bundle `stock` : name, date, names, rows `[code, s0…s7]`, articles sans stock omis).
 
 ## Application mobile (`app/`)
