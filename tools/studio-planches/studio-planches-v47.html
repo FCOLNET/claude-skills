@@ -3217,7 +3217,7 @@ let _prefBase=null, _prefExt=null;
 // Les extensions réellement présentes dans le dossier, dans l'ordre de priorité.
 // null tant qu'on ne sait pas : on sonde alors tout.
 let _palette=null;
-function candidateNames(code, fournMap){
+function candidateNames(code, fournMap, tout){
   const out0=[];
   // V17 : le fichier source donne le nom exact -> une seule demande au système, sans deviner
   const exact=photoFileName((PRODUCTS[code]||{}).photo);
@@ -3235,7 +3235,7 @@ function candidateNames(code, fournMap){
   // réellement, apprises une fois pendant la reconnaissance. Sans elle, chaque référence
   // coûterait douze interrogations du partage réseau au lieu d'une ou deux, et c'est
   // précisément ce que la recherche ciblée existe pour éviter.
-  const exts = (_palette && _palette.length) ? _palette : PHOTO_EXTS;
+  const exts = (!tout && _palette && _palette.length) ? _palette : PHOTO_EXTS;
   const out=out0;
   for (const b of bases) for (const e of exts) out.push({name:b.value+e, kind:b.kind, ext:e});
   return out;
@@ -3312,32 +3312,56 @@ async function cacheAndShow(codes, apercus){
 // Cherche, sur un échantillon de références, quelle forme de nom existe réellement dans
 // le dossier. Renvoie {kind, ext} dès le premier fichier trouvé, sinon null.
 async function detectConvention(dir, sample, fournMap){
+  // 1) la forme de nom du dossier : code article, référence fournisseur, chemin fourni…
+  let tete=null;
   for (const code of sample){
     if (_importCancel) return null;
     for (const cand of candidateNames(code, fournMap)){
       if (_importCancel) return null;
-      try{
-        await dir.getFileHandle(cand.name);
-        // V47 — on tient une référence servie : on sonde pour ELLE toutes les autres
-        // extensions, ce qui révèle la palette du dossier. C'est un coût unique, qui
-        // remplace celui qu'on paierait sur chacune des centaines de références
-        // suivantes. Un produit n'ayant pas tous les formats, on garde aussi les
-        // extensions de même format dans l'autre casse : le dossier peut écrire
-        // « .PSD » pour l'un et « .psd » pour l'autre.
-        const palette=[cand.ext];
-        for (const autre of candidateNames(code, fournMap)){
-          if (_importCancel) break;
-          if (autre.kind!==cand.kind || autre.ext===cand.ext) continue;
-          try{ await dir.getFileHandle(autre.name); palette.push(autre.ext); }catch(e){}
-        }
-        const vues=new Set(palette.map(e=>e.toLowerCase()));
-        _palette=PHOTO_EXTS.filter(e=>vues.has(e.toLowerCase()));
-        return {kind:cand.kind, ext:cand.ext, code, palette:_palette};
-      }catch(e){ /* NotFoundError : candidat suivant */ }
+      try{ await dir.getFileHandle(cand.name); tete={kind:cand.kind, ext:cand.ext, code}; break; }
+      catch(e){ /* NotFoundError : candidat suivant */ }
     }
+    if (tete) break;
     await new Promise(r=>setTimeout(r,0));   // l'onglet reste réactif pendant la reconnaissance
   }
-  return null;
+  if (!tete) return null;
+
+  // 2) la PALETTE : les extensions qui existent réellement dans ce dossier.
+  //
+  // Elle s'apprend sur PLUSIEURS références, jamais sur une seule. Un seul vieux produit
+  // n'existant qu'en JPEG, et placé en tête de planche, suffirait sinon à rendre
+  // invisibles tous les PSD du dossier — silencieusement, ce qui est le pire des cas :
+  // l'import réussirait, et livrerait les mauvais fichiers.
+  //
+  // On ne sonde que la forme de nom déjà reconnue, et jamais une extension déjà trouvée :
+  // le coût reste celui d'un apprentissage unique, pas d'un péage par référence.
+  // On ne sonde que les formats MEILLEURS que le meilleur déjà vu : eux seuls peuvent
+  // changer le fichier retenu, et les manquer serait silencieux. Un format moins bon
+  // absent de la palette ne coûte rien — le filet par référence le rattrape, et
+  // seulement pour les références concernées.
+  const vues=new Set([tete.ext.toLowerCase()]);
+  const meilleurRang=()=>Math.min(...[...vues].map(e=>{
+    const r=FORMAT_RANG[e]; return r===undefined?99:r;
+  }));
+  // On repart APRÈS la référence qui a donné `tete` : elle et toutes celles d'avant
+  // ont déjà été sondées entièrement à l'étape 1, et n'ont rien de mieux à apprendre.
+  const depart=sample.indexOf(tete.code)+1;
+  for (const code of sample.slice(depart, depart+3)){
+    if (_importCancel) break;
+    if (meilleurRang()<=0) break;            // un PSD : rien ne peut faire mieux
+    for (const cand of candidateNames(code, fournMap, true)){
+      if (_importCancel) break;
+      if (cand.kind!==tete.kind) continue;
+      const e=cand.ext.toLowerCase();
+      if (vues.has(e)) continue;
+      const r=FORMAT_RANG[e];
+      if (r===undefined || r>=meilleurRang()) continue;
+      try{ await dir.getFileHandle(cand.name); vues.add(e); }catch(err){}
+    }
+    await new Promise(r=>setTimeout(r,0));
+  }
+  _palette=PHOTO_EXTS.filter(e=>vues.has(e.toLowerCase()));
+  return {kind:tete.kind, ext:tete.ext, code:tete.code, palette:_palette};
 }
 
 // ============ SOURCES PHOTO (V46) ============
@@ -3641,17 +3665,32 @@ async function targetedImport(dirDonne, remplace){
       let cursor=0, done=0;
       const CONC=8;   // c'est de l'attente réseau, pas du calcul
       async function seeker(){
-        while (cursor < wanted.length && !_importCancel){
-          const code=wanted[cursor++];
-          let file=null;
-          for (const cand of candidateNames(code, fournMap)){
-            if (_importCancel) break;
+        const chercher=async (code, tout)=>{
+          for (const cand of candidateNames(code, fournMap, tout)){
+            if (_importCancel) return null;
             try{
               const fh=await dir.getFileHandle(cand.name);
-              file=await fh.getFile();
+              const f=await fh.getFile();
               _prefBase=cand.kind; _prefExt=cand.ext;
-              break;
+              // Une trouvaille hors palette l'élargit : les références suivantes en
+              // profitent au lieu de repayer le filet chacune à leur tour.
+              if (tout && _palette && !_palette.some(e=>e.toLowerCase()===cand.ext.toLowerCase())){
+                const vues=new Set(_palette.concat([cand.ext]).map(e=>e.toLowerCase()));
+                _palette=PHOTO_EXTS.filter(e=>vues.has(e.toLowerCase()));
+              }
+              return f;
             }catch(e){ /* NotFoundError : candidat suivant */ }
+          }
+          return null;
+        };
+        while (cursor < wanted.length && !_importCancel){
+          const code=wanted[cursor++];
+          // La palette est une hypothèse apprise sur quelques références. Si elle ne sert
+          // pas celle-ci, on réessaie tout le jeu d'extensions avant de la déclarer
+          // absente : ce filet ne coûte que sur des références déjà en échec.
+          let file=await chercher(code, false);
+          if (!file && _palette && _palette.length<PHOTO_EXTS.length){
+            file=await chercher(code, true);
           }
           done++;
           if (file){ matchedFiles[code]=file; restoredPhotos.delete(code); found.push(code); }

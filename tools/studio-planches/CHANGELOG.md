@@ -35,15 +35,34 @@ un cadre InDesign à la bonne échelle autour d'un fichier que le navigateur n'o
 se contenter d'un JPEG oblige à interroger le partage pour plusieurs extensions. Le
 premier jet faisait passer la recherche ciblée de 6 à 42 interrogations pour cinq
 références — sur 483 références d'un partage réseau, c'est précisément ce que cette
-recherche avait été écrite pour éviter. L'outil apprend donc une fois, sur la première
-référence servie, **quelles extensions existent réellement dans ce dossier**, et ne sonde
-plus que celles-là. Le total retombe à 23 pour cinq références, dont un apprentissage
-unique : le coût par référence suivante est revenu à une interrogation ou deux, et c'est
-ce coût marginal que le contrôle mesure désormais, plutôt qu'un total qui mélange les deux.
+recherche avait été écrite pour éviter. L'outil apprend donc **quelles extensions existent
+réellement dans ce dossier**, et ne sonde plus que celles-là.
 
-17 contrôles dédiés, dont des PSD fabriqués octet par octet — en-tête, ressource de
+Cet apprentissage a d'abord été écrit sur **une seule** référence, et c'était un défaut
+grave, trouvé avant la livraison : un vieux produit n'existant qu'en JPEG et placé en tête
+de planche suffisait à faire conclure « ce dossier ne contient que des JPEG », donc à
+**ignorer tous les PSD du dossier, sans aucun message**. L'import réussissait et livrait
+les mauvais fichiers — le pire des cas, puisque rien ne le signalait.
+
+Trois choses le rendent impossible maintenant :
+
+- la palette s'apprend sur **plusieurs références**, jamais sur une seule ;
+- un **filet par référence** : si aucun candidat de la palette ne répond, cette
+  référence-là est cherchée dans tous les formats, et ce qu'elle révèle élargit la palette ;
+- on ne sonde que les formats **meilleurs** que le meilleur déjà trouvé. Les manquer serait
+  silencieux ; en manquer un moins bon ne coûte rien, le filet le rattrape. Un PSD trouvé
+  arrête l'apprentissage : rien ne peut faire mieux.
+
+Coût : 30 interrogations pour cinq références, dont un apprentissage unique. Le coût par
+référence suivante reste d'une interrogation ou deux — et c'est ce coût marginal que le
+contrôle mesure désormais, plutôt qu'un total qui mélange les deux. Sur 483 références,
+l'apprentissage se dilue : une trentaine d'interrogations en tête, puis le même rythme
+qu'avant.
+
+19 contrôles dédiés, dont des PSD fabriqués octet par octet — en-tête, ressource de
 résolution, miniature JPEG réelle — parce qu'un fichier factice se serait laissé lire trop
-facilement. Régression complète : 267 contrôles, 25 suites.
+facilement, et deux contrôles permanents qui rejouent exactement le défaut ci-dessus.
+Régression complète : 269 contrôles, 25 suites.
 
 **Reste pour la suite :** l'export IDML ré-encode encore les photos en JPEG. Tant qu'il le
 fait, c'est un JPEG qui arrive dans InDesign, et la priorité PSD ne sert que le dossier

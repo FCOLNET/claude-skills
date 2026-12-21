@@ -370,7 +370,54 @@ ck('la palette du dossier est apprise une fois : au plus 2 interrogations par r�
   t16.a.servies === 5 && t16.b.servies === 25 && t16.marginal > 0 && t16.marginal <= 2,
   JSON.stringify(t16));
 
-// --- 17. aucune erreur de page ----------------------------------------------
+// --- 17. une référence pauvre en tête de planche ne masque pas le dossier ---
+// Le pire défaut possible pour cette version, et il était silencieux : la palette
+// apprise sur la SEULE première référence servie. Un vieux produit n'existant qu'en
+// JPEG, placé en tête, et tous les PSD du dossier devenaient invisibles — l'import
+// réussissait et livrait les mauvais fichiers, sans le moindre message.
+const t17 = await p.evaluate(async () => {
+  const faire = async nom => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+    return new File([await new Promise(r => cv.toBlob(r, 'image/jpeg'))], nom, { type: 'image/jpeg' });
+  };
+  const monter = (presents) => {
+    window.showDirectoryPicker = async () => ({
+      kind: 'directory', name: 'D',
+      async getFileHandle(n) {
+        if (!presents.has(n)) { const e = new Error('absent'); e.name = 'NotFoundError'; throw e; }
+        return { kind: 'file', name: n, getFile: () => faire(n) };
+      },
+      async *values() { for (const n of presents) yield { kind: 'file', name: n, getFile: () => faire(n) }; }
+    });
+  };
+  const jouer = async (codes, presents) => {
+    monter(presents);
+    resetWorkspace();
+    PAGES = [{ pg: 'P', codes: codes.slice(), pagesContenu: [codes.slice()] }];
+    PRODUCTS = {}; for (const c of codes) PRODUCTS[c] = { lib: '', prix: '' };
+    for (const k of Object.keys(matchedFiles)) delete matchedFiles[k];
+    for (const k of Object.keys(localBlobs)) delete localBlobs[k];
+    renderBuilder();
+    await targetedImport(null, false);
+    return codes.map(c => (matchedFiles[c] || {}).name || '—');
+  };
+  // 105143 n'existe qu'en JPEG ; les deux suivantes ont un PSD.
+  const tete = await jouer(['105143', '105144', '105145'],
+    new Set(['105143.jpg', '105144.psd', '105144.jpg', '105145.psd', '105145.jpg']));
+  // Le filet : les cinq premières références n'ont que du JPEG, la sixième un PSD —
+  // la palette apprise ne peut pas le contenir, il faut pourtant le trouver.
+  const tard = await jouer(['201001', '201002', '201003', '201004', '201005', '201006'],
+    new Set(['201001.jpg', '201002.jpg', '201003.jpg', '201004.jpg', '201005.jpg', '201006.psd']));
+  return { tete, tard };
+});
+ck('une référence sans PSD en tête de planche ne masque pas les PSD des suivantes',
+  JSON.stringify(t17.tete) === JSON.stringify(['105143.jpg', '105144.psd', '105145.psd']),
+  JSON.stringify(t17.tete));
+ck('un format absent de la palette apprise est quand même trouvé (filet par référence)',
+  t17.tard[5] === '201006.psd' && t17.tard.slice(0, 5).every(n => n.endsWith('.jpg')),
+  JSON.stringify(t17.tard));
+
+// --- 18. aucune erreur de page ----------------------------------------------
 ck('aucune erreur JavaScript pendant la session', errs.length === 0, errs.slice(0, 3).join(' | '));
 
 const ko = res.filter(x => !x).length;
