@@ -35,6 +35,18 @@ async function scene(pagesA, pagesB) {
 async function glisserPage(p, srcP, srcIdx, dstP, dstIdx, cote) {
   const src = p.locator('.wt-planche[data-idx="' + srcP + '"] .wt-page-t').nth(srcIdx);
   const dst = p.locator('.wt-planche[data-idx="' + dstP + '"] .wt-page').nth(dstIdx);
+  // Un vrai glisser à la souris exige que les DEUX extrémités soient à l'écran en même
+  // temps. La table de travail est dans le flux de la page (#worktable est en position
+  // static) : il suffit que l'aide en haut de page gagne quelques lignes pour que la
+  // cible sorte de la fenêtre, et le contrôle se déclarait alors « hors fenêtre » —
+  // un faux échec sans rapport avec la table de travail.
+  // On fait défiler la CIBLE, qui est toujours la plus basse des deux : la source
+  // remonte avec elle. Sur la source, scrollIntoViewIfNeeded ne ferait rien, puisqu'elle
+  // est déjà visible — c'est précisément ce qui rendait ce correctif inopérant au
+  // premier essai. On remesure après : s'il manque encore de la place, c'est un vrai
+  // problème de mise en page, pas un artefact du test.
+  try { await dst.scrollIntoViewIfNeeded(); } catch (e) { /* mesuré ci-dessous */ }
+  await p.waitForTimeout(150);
   const bs = await src.boundingBox(), bd = await dst.boundingBox();
   const vp = p.viewportSize();
   if (!bs || !bd || bd.y + 20 > vp.height || bs.y + 10 > vp.height) return { hors: true, bs, bd };
@@ -99,6 +111,8 @@ await p.close();
 p = await scene([['a1', 'a2'], ['b1']], [['z1']]);
 const src = p.locator('.wt-planche[data-idx="0"] .wt-item').first();
 const dst = p.locator('.wt-planche[data-idx="0"] .wt-page').nth(1).locator('.wt-grid');
+try { await dst.scrollIntoViewIfNeeded(); } catch (e) { /* mesuré ci-dessous */ }
+await p.waitForTimeout(150);
 const bs = await src.boundingBox(), bd = await dst.boundingBox();
 await p.mouse.move(bs.x + bs.width / 2, bs.y + bs.height / 2);
 await p.mouse.down();

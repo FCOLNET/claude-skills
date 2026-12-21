@@ -6,7 +6,7 @@ non-régression cumulés.
 
 ```bash
 npm i playwright-core
-node verif-v45.mjs ../studio-planches-v45.html \
+node verif-v46.mjs ../studio-planches-v46.html \
      node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
@@ -25,7 +25,16 @@ Jouer toutes les suites :
 
 ```bash
 for f in $(ls verif-v*.mjs | sort -t v -k3 -n); do
-  node "$f" ../studio-planches-v45.html \
+  node "$f" ../studio-planches-v46.html \
        node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 done
 ```
+
+## Un piège de ces suites : la hauteur de la page
+
+`#worktable` est dans le flux du document. Les contrôles qui simulent un vrai glisser à
+la souris (`verif-v39`) exigent que les deux extrémités soient à l'écran en même temps :
+quelques lignes de plus dans l'aide en haut de page suffisaient à faire sortir la cible
+de la fenêtre, et le contrôle se déclarait « cible hors fenêtre ». Le défilement est donc
+appliqué à la **cible**, jamais à la source : `scrollIntoViewIfNeeded` ne fait rien sur
+un élément déjà visible, et la source l'est toujours.

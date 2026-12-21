@@ -8,7 +8,7 @@ PDF / HTML / Excel / dossier prod HD.
 
 | Fichier | Rôle |
 |---|---|
-| `studio-planches-v45.html` | **version courante**, à utiliser |
+| `studio-planches-v46.html` | **version courante**, à utiliser |
 | `studio-planches-v11.html` | version d'origine, conservée comme référence |
 | `CHANGELOG.md` | ce qui a changé et pourquoi, version par version |
 | `test/` | vérifications automatisées (Chromium headless) |
@@ -34,6 +34,13 @@ l'historique git.
    plusieurs milliers de fichiers, il faut donc lui présenter un petit dossier local.
    Si le fichier de planches ne donne pas les chemins, indiquer une fois le dossier
    source dans le champ prévu — il est mémorisé. Puis « 📁 Dossier photos ».
+   **Plusieurs dossiers** (un serveur en basse définition, un disque externe en haute
+   résolution) : « 🎯 Chercher les photos » mémorise chaque dossier désigné — nommé,
+   marquable 💎 haute résolution, huit au plus — et le repropose d'un clic la session
+   suivante, une autorisation suffisant à le rouvrir. Quand des photos sont déjà posées,
+   il demande s'il faut **compléter** les références sans photo ou **remplacer** celles
+   déjà posées : c'est ce second choix qui repasse une planche entière en haute
+   résolution sans la refaire.
 4. **Contrôle des fonds** — « 🔍 Fonds photo » classe les visuels en détouré / uni /
    varié et indique la direction graphique atteignable. À faire avant d'arrêter la
    direction artistique.
@@ -92,7 +99,7 @@ l'historique git.
 ```bash
 cd test
 npm i playwright-core
-node verif-v45.mjs ../studio-planches-v45.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
+node verif-v46.mjs ../studio-planches-v46.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
 Chaque fichier `verif-*.mjs` couvre les correctifs de la version correspondante et
@@ -143,6 +150,11 @@ Pour une mise de côté longue, ou un changement de machine, doubler par un
   « Hiragino Kaku Gothic Std » ou « DIN Condensed » ne sont pas installées sur le poste
   qui ouvre le fichier, InDesign les signale manquantes. Les noms sont modifiables dans
   la fenêtre de génération.
+- **Aucun chemin en dur.** Un navigateur ne peut pas ouvrir `D:\\PHOTOS NPC` par son
+  chemin : le dossier doit avoir été désigné dans une fenêtre de sélection. C'est la
+  raison d'être des sources mémorisées, qui ramènent ce geste à un clic d'autorisation.
+  La mémorisation repose sur le stockage des handles en IndexedDB ; un navigateur qui
+  les refuse le signale, et il faut alors redésigner le dossier à chaque session.
 - **`parseRemise` devine** : un nombre ≤ 100 sans devise est lu comme un pourcentage.
   Une remise saisie « 50 F » s'imprime « -50 % ».
 - **Navigateurs qui s'interposent.** Un navigateur « agent » ou une extension qui pilote

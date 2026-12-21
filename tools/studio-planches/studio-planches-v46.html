@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Studio Planches Contacts — NPC (V45)</title>
+<title>Studio Planches Contacts — NPC (V46)</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -291,7 +291,7 @@
   <div class="formbox hidden" id="photoFolders" style="max-width:900px;margin:10px auto 0;padding:14px 18px"></div>
   <div class="pdfprog" id="pdfProg"></div>
   <div style="text-align:center"><button class="btn ghost hidden" id="cancelImport" style="padding:6px 18px;font-size:.75rem">✖ Interrompre l'import</button></div>
-  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide) — c'est la méthode à privilégier sur un partage réseau. À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
+  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide) — c'est la méthode à privilégier sur un partage réseau. À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Plusieurs dossiers de photos</b> (un serveur en basse définition, un disque externe en HD) : « 🎯 Chercher les photos » mémorise chaque dossier désigné et le repropose d'un clic la session suivante, et demande alors s'il faut <b>compléter</b> les références sans photo ou <b>remplacer</b> celles déjà posées — c'est ce second choix qui repasse une planche entière en haute résolution sans la refaire. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
   <div id="planches"></div>
   <div id="worktable" class="hidden"></div>
 </div>
@@ -2087,7 +2087,7 @@ function diagnosticGlisser(){
     l.push('— État de la sélection —');
     l.push('planches : '+PAGES.length+'   références : '+allCodes().length
           +'   vivier : '+POOL.length+'   réserve : '+RESERVE.length);
-    l.push('version  : V45   projet : '+(PROJET_NOM||'—'));
+    l.push('version  : V46   projet : '+(PROJET_NOM||'—'));
     return l.join('\n');
   };
   const verdict=()=>{
@@ -2911,7 +2911,7 @@ async function cachePhotoLocally(code, file){
   return null;
 }
 
-async function ingestFiles(list){
+async function ingestFiles(list, remplace){
   if (_ingestBusy){ alert('Un import est deja en cours, patiente quelques secondes.'); return; }
   const files=[...list].filter(f=>/\.(jpe?g|png|webp)$/i.test(f.name));
   if (!files.length) return;
@@ -2934,6 +2934,10 @@ async function ingestFiles(list){
 
     const idx=buildMatchIndex();
     let added=0, byFourn=0, done=0;
+    // V46 — en mode « remplacer » il faut écraser la photo déjà posée, mais UNE SEULE FOIS
+    // par référence : sans ce garde-fou, un fichier « 063924 (1).jpg » viendrait écraser la
+    // photo principale que le tri ci-dessus vient tout juste de désigner comme la bonne.
+    const dejaVues=new Set();
     const BATCH=40;   // nb de fichiers traites avant de rendre la main au navigateur
 
     // PHASE 1 : appariement (rapide, aucune lecture du contenu des fichiers)
@@ -2944,8 +2948,10 @@ async function ingestFiles(list){
         done++;
         const clean=stripDupSuffix(baseName(f.name));
         const hit=lookupCode(idx, clean);
-        if (hit && !matchedFiles[hit.code]){
+        if (hit && (remplace ? !dejaVues.has(hit.code) : !matchedFiles[hit.code])){
+          dejaVues.add(hit.code);
           matchedFiles[hit.code]=f;      // on retient l'association, l'affichage vient en phase 2
+          restoredPhotos.delete(hit.code);  // photo fraîche du disque = vraie HD disponible
           applyRefToCard(hit.code);      // désignation + prix depuis la base (ne remplit que le vide)
           toCache.push(hit.code);
           added++;
@@ -3068,7 +3074,7 @@ function candidateNames(code, fournMap){
 
 // Parcours du dossier (et sous-dossiers) — repli pour les références non trouvées par nom.
 // Asynchrone et interruptible : contrairement à la fenêtre de sélection, ne fige pas l'onglet.
-async function scanDirectory(dirHandle, wantedCodes){
+async function scanDirectory(dirHandle, wantedCodes, remplace){
   const idx=buildMatchIndex();
   const want=new Set(wantedCodes);
   let seen=0, hits=0;
@@ -3080,7 +3086,7 @@ async function scanDirectory(dirHandle, wantedCodes){
       if (!/\.(jpe?g|png|webp)$/i.test(entry.name)) continue;
       seen++;
       const hit=lookupCode(idx, stripDupSuffix(baseName(entry.name)));
-      if (hit && want.has(hit.code) && !matchedFiles[hit.code]){
+      if (hit && want.has(hit.code) && (remplace || !matchedFiles[hit.code])){
         try{
           matchedFiles[hit.code]=await entry.getFile();
           restoredPhotos.delete(hit.code);
@@ -3133,7 +3139,254 @@ async function detectConvention(dir, sample, fournMap){
   return null;
 }
 
-async function targetedImport(){
+// ============ SOURCES PHOTO (V46) ============
+// Ce que le code faisait DÉJÀ, et qu'il faut savoir avant de lire la suite : l'outil ne
+// dégrade PAS les photos à l'import. matchedFiles[code] garde le fichier d'ORIGINE — c'est
+// lui que « 🗂 Dossier prod HD » et la fusion HD écrivent — et seule la copie d'affichage
+// est ramenée à CACHE_MAX_DIM. Donc si les photos importées sont médiocres, c'est que le
+// dossier parcouru contient des fichiers médiocres : les vraies HD sont ailleurs.
+//
+// Deux obstacles séparaient l'utilisateur de ce dossier-là, et il fallait lever les deux :
+//   1. un navigateur ne peut pas ouvrir « D:\PHOTOS NPC » par son chemin — aucune API ne
+//      le permet, et c'est voulu. Il faut avoir désigné le dossier dans une fenêtre de
+//      sélection. MAIS le handle rendu par showDirectoryPicker se range dans IndexedDB et
+//      survit entre les sessions : au retour il ne reste qu'une autorisation à cliquer.
+//      D'où ce registre de sources mémorisées, qui transforme « renaviguer jusqu'au disque
+//      D: » en un bouton.
+//   2. surtout : l'import SAUTAIT toute référence qui avait déjà une photo
+//      (« if (hit && !matchedFiles[hit.code]) »). Repasser sur un import réseau avec le
+//      disque HD ne changeait donc RIEN — d'où l'obligation de tout recommencer depuis
+//      zéro, qui est exactement le temps perdu signalé. D'où le mode « remplacer ».
+
+let SOURCES=[];      // [{id, nom, hd, handle}] — dossiers mémorisés entre les sessions
+
+async function sourcesCharger(){
+  try{ const s=await idbGet('sourcesPhoto'); SOURCES=Array.isArray(s)?s:[]; }
+  catch(e){ SOURCES=[]; }
+  return SOURCES;
+}
+let _sourcesAlerte=false;
+// Renvoie une promesse : les appelants qui rouvrent la fenêtre juste après DOIVENT
+// l'attendre, sinon la relecture part avant que l'écriture ne soit retombée.
+function sourcesEnregistrer(){
+  return idbSet('sourcesPhoto', SOURCES).catch(e=>{
+    // IndexedDB sait normalement cloner un handle de dossier. Si ce navigateur refuse,
+    // les sources ne survivront pas à la session : mieux vaut le dire une fois que de
+    // laisser croire à une mémorisation qui n'a pas lieu.
+    if (!_sourcesAlerte){
+      _sourcesAlerte=true;
+      alert("Ce navigateur n'a pas pu mémoriser le dossier photo.\n\n"
+        +"Les sources restent utilisables jusqu'à la fermeture de l'onglet, mais il faudra "
+        +"les redésigner à la prochaine session.\n\n"
+        +'Détail : '+((e&&e.message)||e));
+    }
+  });
+}
+
+// Une source mémorisée garde son handle mais PERD son autorisation d'accès à chaque
+// nouvelle session. On ne redemande que si c'est nécessaire : un clic, pas davantage.
+// Renvoie null si le handle est périmé (disque débranché, dossier déplacé ou renommé).
+async function sourceOuvrir(src){
+  const h=src && src.handle; if (!h) return null;
+  try{
+    if (typeof h.queryPermission==='function'
+        && await h.queryPermission({mode:'read'})==='granted') return h;
+    if (typeof h.requestPermission==='function'
+        && await h.requestPermission({mode:'read'})==='granted') return h;
+  }catch(e){ /* handle périmé */ }
+  return null;
+}
+
+// Demande le mode quand des photos sont déjà posées. Renvoie true s'il faut les remplacer,
+// false s'il faut seulement compléter les manquantes, null si l'utilisateur renonce.
+function demanderMode(nPosees, nomSource){
+  if (!nPosees) return false;
+  const r=prompt('Il y a déjà '+nPosees+' photo(s) posée(s).\n\n'
+    +'1 = compléter seulement les références sans photo\n'
+    +'2 = REMPLACER les photos déjà posées par celles de '+(nomSource||'ce dossier')+'\n'
+    +'    (c\'est le choix à faire pour repasser une planche en haute résolution)\n\n'
+    +'Tape 1 ou 2 :', '2');
+  if (r===null) return null;
+  const v=String(r).trim();
+  if (v==='1') return false;
+  if (v==='2') return true;
+  return null;
+}
+
+// Fenêtre de choix : où chercher les photos ? Classe les sources mémorisées en tête,
+// garde « choisir un dossier maintenant » comme voie classique, et propose de mémoriser
+// le dossier qu'on vient de désigner.
+async function showSourceChoice(){
+  // Sans File System Access il n'y a ni recherche ciblée ni handle mémorisable :
+  // ce bouton n'est même pas affiché, mais on reste défensif.
+  if (!window.showDirectoryPicker){ return targetedImport(null, false); }
+  if (_ingestBusy){ alert('Un import est déjà en cours, patiente quelques secondes.'); return; }
+  await sourcesCharger();
+
+  let ov=document.getElementById('srcOverlay'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.id='srcOverlay';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;'
+    +'display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto';
+  const box=document.createElement('div');
+  box.style.cssText='background:#fff;border-radius:14px;padding:22px 24px;max-width:620px;width:100%;'
+    +'display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 60px rgba(0,0,0,.35)';
+
+  const h=document.createElement('div');
+  h.style.cssText='font-weight:800;font-size:1.05rem;margin-bottom:2px';
+  h.textContent='🎯 Où chercher les photos ?';
+  box.appendChild(h);
+
+  const nPosees=allCodes().filter(c=>matchedFiles[c] && !String(c).startsWith('SLOT')).length;
+  const intro=document.createElement('div');
+  intro.style.cssText='font-size:.82rem;color:#555;line-height:1.5;margin-bottom:4px';
+  intro.innerHTML='Un dossier désigné une fois est <b>mémorisé</b> : la session suivante, '
+    +'il suffit d\'un clic d\'autorisation, sans renaviguer. '
+    +(nPosees ? 'Il y a déjà '+nPosees+(nPosees>1?' photos posées':' photo posée')
+       +' — choisissez quoi en faire.'
+     : 'Les références sans photo seront servies.');
+  box.appendChild(intro);
+
+  const fermer=()=>ov.remove();
+
+  // Le mode se choisit ICI, avant de désigner le dossier : une question posée dans la
+  // même fenêtre que le choix de la source, et non dans une boîte « tapez 1 ou 2 ».
+  // N'apparaît que si des photos sont déjà posées — sans elles la question n'a pas de sens.
+  let modeRadio=null;
+  if (nPosees){
+    const m=document.createElement('div');
+    m.id='srcMode';
+    m.style.cssText='border:1px solid #e3e3e3;border-radius:10px;padding:12px 14px;'
+      +'display:flex;flex-direction:column;gap:7px';
+    m.innerHTML='<div style="font-weight:700;font-size:.86rem">'
+      +(nPosees>1 ? 'Les '+nPosees+' photos déjà posées' : 'La photo déjà posée')+'</div>'
+      +'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#444">'
+      +'<input type="radio" name="srcMode" value="completer" style="margin-top:2px">'
+      +'<span><b>'+(nPosees>1?'Les garder':'La garder')+'</b> — ne servir que les '
+      +'références encore sans photo.</span></label>'
+      +'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#444">'
+      +'<input type="radio" name="srcMode" value="remplacer" checked style="margin-top:2px">'
+      +'<span><b>'+(nPosees>1?'Les remplacer':'La remplacer')+'</b> par celle'
+      +(nPosees>1?'s':'')+' de la source choisie — c\'est ce qui repasse '
+      +'une planche entière en haute résolution sans la refaire.</span></label>';
+    box.appendChild(m);
+    modeRadio=()=>{
+      const c=m.querySelector('input[name="srcMode"]:checked');
+      return !!c && c.value==='remplacer';
+    };
+  }
+
+  const lancer=async (handle)=>{
+    const mode = modeRadio ? modeRadio() : false;
+    fermer();
+    await targetedImport(handle, mode);
+  };
+
+  // --- sources mémorisées ---
+  if (SOURCES.length){
+    const t=document.createElement('div');
+    t.style.cssText='font-weight:700;font-size:.78rem;color:#666;margin-top:4px';
+    t.textContent='Sources mémorisées';
+    box.appendChild(t);
+  }
+  SOURCES.forEach(src=>{
+    const d=document.createElement('div');
+    d.style.cssText='border:1px solid #e3e3e3;border-radius:10px;padding:10px 12px;'
+      +'display:flex;align-items:center;gap:10px';
+    const txt=document.createElement('div'); txt.style.cssText='flex:1;min-width:0';
+    txt.innerHTML='<div style="font-weight:700;font-size:.86rem">'
+      +(src.hd?'💎 ':'📁 ')+esc(src.nom)+'</div>'
+      +'<div style="font-size:.74rem;color:#888">'+(src.hd?'marquée haute résolution':'source courante')+'</div>';
+    d.appendChild(txt);
+
+    const bHd=document.createElement('button');
+    bHd.className='btn ghost'; bHd.style.cssText='padding:7px 10px;font-size:.74rem';
+    bHd.textContent=src.hd?'💎':'○'; bHd.title='Marquer / démarquer comme source haute résolution';
+    bHd.onclick=async ()=>{ src.hd=!src.hd; await sourcesEnregistrer(); fermer(); showSourceChoice(); };
+    d.appendChild(bHd);
+
+    const bDel=document.createElement('button');
+    bDel.className='btn ghost'; bDel.style.cssText='padding:7px 10px;font-size:.74rem';
+    bDel.textContent='🗑'; bDel.title='Oublier cette source';
+    bDel.onclick=async ()=>{
+      SOURCES=SOURCES.filter(s=>s.id!==src.id); await sourcesEnregistrer();
+      fermer(); showSourceChoice();
+    };
+    d.appendChild(bDel);
+
+    const b=document.createElement('button');
+    b.className='btn '+(src.hd?'green':'red'); b.style.cssText='padding:9px 16px;font-size:.8rem';
+    b.textContent='Chercher ici';
+    b.onclick=async ()=>{
+      b.disabled=true; b.textContent='Autorisation…';
+      const handle=await sourceOuvrir(src);
+      b.disabled=false; b.textContent='Chercher ici';
+      if (!handle){
+        if (confirm('Ce dossier n\'est plus accessible.\n\n'
+            +'Disque débranché, dossier déplacé ou renommé, ou autorisation refusée.\n\n'
+            +'Oublier cette source ?')){
+          SOURCES=SOURCES.filter(s=>s.id!==src.id); await sourcesEnregistrer();
+          fermer(); showSourceChoice();
+        }
+        return;
+      }
+      await lancer(handle);
+    };
+    d.appendChild(b);
+    box.appendChild(d);
+  });
+
+  // --- voie classique : désigner un dossier maintenant ---
+  const neuf=document.createElement('div');
+  neuf.style.cssText='border:1px solid #e3e3e3;border-radius:10px;padding:12px 14px;'
+    +'display:flex;flex-direction:column;gap:8px;margin-top:4px';
+  neuf.innerHTML='<div style="font-weight:700;font-size:.86rem">📂 Choisir un dossier maintenant</div>'
+    +'<div style="font-size:.76rem;color:#666;line-height:1.45">La voie classique. '
+    +'La fenêtre n\'affiche que les dossiers : clique « Sélectionner » même si elle semble vide.</div>';
+  const ligne=document.createElement('div');
+  ligne.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+  const chk=document.createElement('input'); chk.type='checkbox'; chk.checked=true; chk.id='srcMem';
+  const lab=document.createElement('label'); lab.htmlFor='srcMem';
+  lab.style.cssText='font-size:.76rem;color:#666'; lab.textContent='mémoriser sous le nom';
+  const nom=document.createElement('input'); nom.type='text'; nom.placeholder='PHOTOS NPC (disque D)';
+  nom.style.cssText='flex:1;min-width:140px;padding:5px 8px;border:1px solid #ccc;border-radius:6px;font-size:.78rem';
+  const chkHd=document.createElement('input'); chkHd.type='checkbox'; chkHd.checked=true; chkHd.id='srcHd';
+  const labHd=document.createElement('label'); labHd.htmlFor='srcHd';
+  labHd.style.cssText='font-size:.76rem;color:#666'; labHd.textContent='💎 haute résolution';
+  ligne.append(chk, lab, nom, chkHd, labHd);
+  neuf.appendChild(ligne);
+  const bNeuf=document.createElement('button');
+  bNeuf.className='btn red'; bNeuf.style.cssText='padding:9px 16px;font-size:.8rem;align-self:flex-start';
+  bNeuf.textContent='Choisir le dossier…';
+  bNeuf.onclick=async ()=>{
+    let dir;
+    try{ dir=await window.showDirectoryPicker({mode:'read'}); }
+    catch(e){ if(e.name!=='AbortError') alert('Dossier non accessible : '+e.message); return; }
+    if (chk.checked){
+      const etiquette=(nom.value.trim() || dir.name || 'Source photo');
+      SOURCES=SOURCES.filter(s=>s.nom!==etiquette);
+      SOURCES.unshift({id:'s'+Date.now()+Math.random().toString(36).slice(2,6),
+                       nom:etiquette, hd:chkHd.checked, handle:dir});
+      if (SOURCES.length>8) SOURCES.length=8;
+      await sourcesEnregistrer();
+    }
+    await lancer(dir);
+  };
+  neuf.appendChild(bNeuf);
+  box.appendChild(neuf);
+
+  const bas=document.createElement('div');
+  bas.style.cssText='display:flex;justify-content:flex-end;margin-top:6px';
+  const bAnn=document.createElement('button');
+  bAnn.className='btn ghost'; bAnn.style.cssText='padding:8px 16px;font-size:.8rem';
+  bAnn.textContent='Annuler'; bAnn.onclick=fermer;
+  bas.appendChild(bAnn); box.appendChild(bas);
+
+  ov.appendChild(box);
+  ov.addEventListener('click', e=>{ if(e.target===ov) fermer(); });
+  document.body.appendChild(ov);
+}
+
+async function targetedImport(dirDonne, remplace){
   if (!window.showDirectoryPicker){
     alert("Ce navigateur ne propose pas la recherche ciblée (File System Access).\n\n"
       +"Utilise « 📁 Dossier photos » : c'est sans risque.\n"
@@ -3144,11 +3397,18 @@ async function targetedImport(){
     return;
   }
   if (_ingestBusy){ alert('Un import est déjà en cours, patiente quelques secondes.'); return; }
-  const wanted=[...new Set(allCodes().filter(c=>!String(c).startsWith('SLOT') && !matchedFiles[c]))];
+  // V46 — en mode « remplacer » on vise TOUTES les références, y compris celles qui ont
+  // déjà une photo : c'est ce qui permet de repasser une planche entière en haute
+  // résolution depuis un autre dossier, au lieu de devoir tout recommencer de zéro.
+  const wanted=[...new Set(allCodes().filter(c=>!String(c).startsWith('SLOT')
+                 && (remplace || !matchedFiles[c])))];
   if (!wanted.length){ alert('Toutes les références ont déjà une photo 🎉'); return; }
-  let dir;
-  try{ dir=await window.showDirectoryPicker({mode:'read'}); }
-  catch(e){ if(e.name!=='AbortError') alert('Dossier non accessible : '+e.message); return; }
+  // Le dossier peut venir d'une source mémorisée (handle déjà autorisé) ou être désigné ici.
+  let dir=dirDonne||null;
+  if (!dir){
+    try{ dir=await window.showDirectoryPicker({mode:'read'}); }
+    catch(e){ if(e.name!=='AbortError') alert('Dossier non accessible : '+e.message); return; }
+  }
 
   _ingestBusy=true; _importCancel=false; AUTOSAVE_SUSPENDED=true; setImportUI(true);
   try{
@@ -3217,7 +3477,7 @@ async function targetedImport(){
           +'Parcourir le dossier et ses sous-dossiers pour les retrouver ?\n'
           +'(plus long, mais interruptible — l\'onglet reste utilisable)')){
         ingestProgress('🔎 Parcours du dossier…');
-        const extra=await scanDirectory(dir, notFound);
+        const extra=await scanDirectory(dir, notFound, remplace);
         for (const c of notFound) if (matchedFiles[c] && !found.includes(c)) found.push(c);
         if (extra) ingestProgress(extra+' photo(s) retrouvée(s) par parcours');
       }
@@ -3234,7 +3494,10 @@ async function targetedImport(){
     scheduleAutosave();
   }
 }
-$('pickTargetedBtn').addEventListener('click', targetedImport);
+// V46 — passe par la fenêtre de choix de source. Au passage, cela corrige un défaut
+// latent : addEventListener transmettait l'évènement clic en premier argument, ce qui
+// deviendrait le dossier à parcourir avec la nouvelle signature.
+$('pickTargetedBtn').addEventListener('click', ()=>showSourceChoice());
 // V16 — la recherche ciblée repose sur showDirectoryPicker (File System Access), absent
 // de certains navigateurs et de certaines configurations en file://. On n'affiche le
 // bouton que là où il fonctionne, et « Dossier photos » devient la méthode principale
@@ -3271,8 +3534,20 @@ $('pickBtn').addEventListener('click',()=>{
 });
 $('pickFilesBtn').addEventListener('click',()=>$('multiInput').click());
 // on COPIE la FileList dans un tableau AVANT de vider l'input (sinon la liste se vide aussi)
-$('dirInput').addEventListener('change',()=>{const l=[...$('dirInput').files];$('dirInput').value='';ingestFiles(l);});
-$('multiInput').addEventListener('change',()=>{const l=[...$('multiInput').files];$('multiInput').value='';ingestFiles(l);});
+// V46 — même question que pour la recherche ciblée : compléter ou remplacer ? Sans elle,
+// un second import par-dessus le premier ne changeait rien du tout (les références déjà
+// servies étaient sautées) et il fallait repartir d'une planche vide.
+function nbPhotosPosees(){
+  return allCodes().filter(c=>matchedFiles[c] && !String(c).startsWith('SLOT')).length;
+}
+function ingestAvecMode(l){
+  if (!l || !l.length) return;
+  const mode=demanderMode(nbPhotosPosees(), 'ce dossier');
+  if (mode===null) return;
+  ingestFiles(l, mode);
+}
+$('dirInput').addEventListener('change',()=>{const l=[...$('dirInput').files];$('dirInput').value='';ingestAvecMode(l);});
+$('multiInput').addEventListener('change',()=>{const l=[...$('multiInput').files];$('multiInput').value='';ingestAvecMode(l);});
 
 // ---------- dépôt de fichiers / dossiers sur la page (V12) ----------
 // Avant : lâcher une photo ailleurs que sur une vignette faisait OUVRIR l'image par le
@@ -3321,7 +3596,7 @@ document.addEventListener('drop', async e=>{
   }
   ingestProgress('📥 Lecture du dépôt…');
   const files=await filesFromDataTransfer(e.dataTransfer);
-  if (files.length) ingestFiles(files); else ingestProgress('');
+  if (files.length) ingestAvecMode(files); else ingestProgress('');
 });
 
 // ---------- garde-fou à la fermeture (V12) ----------
@@ -4886,7 +5161,7 @@ async function buildProject(includePhotos, opts){
     }
   }
   return {
-    _type:'studio-planches-projet', _version:PROJET_VERSION, _outil:'V45',
+    _type:'studio-planches-projet', _version:PROJET_VERSION, _outil:'V46',
     nom: PROJET_NOM,
     date:new Date().toISOString(),
     // V26 : nb de pages de catalogue et niveaux de mise en avant appartiennent à la planche

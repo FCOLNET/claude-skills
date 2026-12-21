@@ -1,5 +1,48 @@
 # Studio Planches Contacts — journal des versions
 
+## V46 — plusieurs dossiers de photos, et le droit de repasser par-dessus
+
+Les photos importées arrivaient en résolution insuffisante, et la responsable
+communication devait tout réimporter depuis son disque externe `D:\PHOTOS NPC`.
+
+**Première chose à écarter : l'outil ne dégrade pas les photos à l'import.**
+`matchedFiles[code]` garde le fichier d'origine — c'est lui que « 🗂 Dossier prod HD » et
+la fusion HD écrivent — et seule la copie d'affichage est ramenée à `CACHE_MAX_DIM`. Si
+les photos importées sont médiocres, c'est que le dossier parcouru contient des fichiers
+médiocres. Le problème n'était donc pas la qualité de l'import, mais l'accès au bon
+dossier.
+
+**Le vrai défaut était ailleurs, et il était coûteux.** L'import *sautait* toute
+référence qui avait déjà une photo (`if (hit && !matchedFiles[hit.code])`). Repasser le
+disque haute résolution par-dessus un import réseau ne changeait donc **rien du tout** :
+il fallait repartir d'une planche vide, ce qui est exactement le temps perdu signalé.
+« 🎯 Chercher les photos » demande maintenant, quand des photos sont déjà posées, s'il
+faut **compléter** les références sans photo ou **remplacer** celles déjà posées. Le
+second choix repasse une planche entière en haute résolution sans la refaire. La question
+vaut pour les trois voies d'import — recherche ciblée, chargement complet, dépôt de
+fichiers sur la page.
+
+**Les sources sont mémorisées.** Aucune API ne permet à un navigateur d'ouvrir
+`D:\PHOTOS NPC` par son chemin, et c'est voulu : le dossier doit avoir été désigné dans
+une fenêtre de sélection. Mais le handle rendu par `showDirectoryPicker` se range dans
+IndexedDB et survit aux sessions — au retour, une seule autorisation à cliquer. L'outil
+retient donc jusqu'à huit dossiers, nommés et marquables 💎 haute résolution, et les
+repropose d'un clic. Un dossier devenu inaccessible — disque débranché, dossier déplacé —
+est signalé comme tel au lieu de lancer un import qui ne trouverait rien, et un
+navigateur incapable de mémoriser un handle le dit une fois plutôt que d'oublier en
+silence.
+
+**Deux corrections au passage.** Une photo fraîchement importée par-dessus un projet
+repris était encore comptée comme « version allégée » par `isHD()`, ce qui faisait
+avertir à tort avant un export imprimeur. Et le bouton de recherche ciblée était câblé
+par `addEventListener('click', targetedImport)`, qui lui transmettait l'évènement clic en
+premier argument — sans effet jusqu'ici, mais le premier argument est désormais le
+dossier à parcourir.
+
+16 contrôles dédiés, dont l'écrasement effectif du fichier retenu, le doublon « (1) » qui
+ne doit pas prendre la place de la photo principale, et la permission qui n'est pas
+redemandée quand elle est déjà accordée. Régression complète : 249 contrôles, 24 suites.
+
 ## V45 — un vrai document InDesign, pas un fichier de données
 
 La responsable communication compose chaque bloc à la main : elle retape le prix, la
