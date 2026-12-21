@@ -78,19 +78,25 @@ const t3 = await page.evaluate(async () => {
   for (const k of Object.keys(localBlobs)) delete localBlobs[k];
   renderBuilder();
   await targetedImport();
-  const t0 = performance.now();
-  const proj = await buildProject(true, { blobs: true });
-  const msBlob = performance.now() - t0;
-  const t1 = performance.now();
-  await buildProject(true, {});                     // ancien mode dataURL, pour comparaison
-  const msDataUrl = performance.now() - t1;
+  // Une mesure unique arrondie à la milliseconde ne prouve rien sur deux opérations qui
+  // durent toutes les deux 1 à 3 ms : le contrôle a flanché au hasard plusieurs fois,
+  // « 2 ms contre 2 ms ». On répète, on garde la médiane, et on garde les décimales.
+  const mediane = a => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const chrono = async fn => { const t = performance.now(); await fn(); return performance.now() - t; };
+  const blobs = [], dataUrls = [];
+  let proj = null;
+  for (let i = 0; i < 5; i++) {
+    blobs.push(await chrono(async () => { proj = await buildProject(true, { blobs: true }); }));
+    dataUrls.push(await chrono(() => buildProject(true, {})));   // ancien mode dataURL
+  }
+  const msBlob = mediane(blobs), msDataUrl = mediane(dataUrls);
   const photo = proj.photos['105143'];
   // aller-retour complet : on réapplique le projet
   await idbSet('probe', proj);
   const back = await idbGet('probe');
   applyProject(back);
   return {
-    msBlob: Math.round(msBlob), msDataUrl: Math.round(msDataUrl),
+    msBlob: Math.round(msBlob * 100) / 100, msDataUrl: Math.round(msDataUrl * 100) / 100,
     estBlob: !!(photo && photo.blob instanceof Blob),
     sansBase64: !(photo && photo.url),
     restaurees: allCodes().filter(c => matchedFiles[c]).length,
@@ -100,7 +106,13 @@ const t3 = await page.evaluate(async () => {
 });
 check('photos stockées en Blob, sans base64', t3.estBlob && t3.sansBase64, JSON.stringify(t3));
 check('reprise : photos et libellés restaurés', t3.restaurees === 2 && t3.affichees === 2 && t3.lib === 'GEL DOUCHE', JSON.stringify(t3));
-check('sauvegarde auto plus rapide qu\'avant', t3.msBlob < t3.msDataUrl, t3.msBlob + ' ms vs ' + t3.msDataUrl + ' ms');
+// Ce que ce jeu d'essai peut honnêtement prouver : la sauvegarde en Blob n'est JAMAIS
+// plus lente que l'encodage base64 qu'elle a remplacé. Sur deux photos de test l'écart
+// réel se compte en fractions de milliseconde ; affirmer « plus rapide » à partir de là
+// serait tirer à pile ou face. Une vraie régression — le base64 revenant par la bande,
+// ou un aller-retour inutile — ferait exploser l'écart bien au-delà de cette marge.
+check('sauvegarde auto jamais plus lente qu\'avant', t3.msBlob <= t3.msDataUrl + 0.5,
+  t3.msBlob + ' ms vs ' + t3.msDataUrl + ' ms');
 console.log('  info  | sauvegarde auto : ' + t3.msBlob + ' ms (Blob) contre ' + t3.msDataUrl + ' ms (base64, ancien mode)');
 
 // --- 4. photos restaurées signalées comme non-HD ----------------------------

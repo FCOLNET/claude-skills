@@ -1,5 +1,49 @@
 # Studio Planches Contacts — journal des versions
 
+## V49 — « remplacer » ne veut pas dire la même chose selon la source
+
+Précision venue de l'usage : le serveur `\\10.10.101.52\SMRC_photo` ne contient pas la
+même chose que le disque `D:\PHOTOS NPC`. Le disque porte les photos retouchées — PSD,
+EPS. Le serveur porte en plus **tout ce qui n'a jamais été retouché**, au mieux en JPEG.
+La responsable communication y prend le JPEG, le retravaille, et verse le résultat sur
+son disque.
+
+Le travail se fait donc en deux temps : **d'abord le disque, ensuite le serveur pour
+combler les trous**. Et c'est précisément là que l'outil piégeait.
+
+Le mode par défaut était **« remplacer »**, et il se choisissait *avant* de désigner la
+source. Le second import, celui du serveur, écrasait donc les PSD du disque par des JPEG
+bruts — en un clic, sans un mot. La dégradation que la V46 avait été écrite pour
+supprimer, réintroduite par le sens inverse du même geste.
+
+Un réglage qui ne connaît pas la source ne peut pas être juste : « remplacer » est le bon
+choix en venant du disque 💎, le mauvais en venant du serveur. Le mode par défaut est donc
+**« Automatique »**, et il se résout **au moment du clic**, avec la nature de la source :
+
+| source choisie | ce que deviennent les photos déjà posées |
+|---|---|
+| 💎 marquée haute résolution | remplacées — c'est le passage en haute résolution |
+| 📁 ordinaire | conservées ; seules les références encore vides sont servies |
+
+Les deux réglages explicites restent là et gardent le dernier mot, pour les cas où l'on
+sait mieux que la règle : « Les garder » même depuis le disque, « Les remplacer » même
+depuis un dossier ordinaire.
+
+La case « 💎 haute résolution » de la voie classique joue le même rôle pour un dossier
+désigné à l'instant : cochée, il remplace ; décochée, il complète.
+
+11 contrôles dédiés, qui font le trajet complet depuis la fenêtre — c'est le seul moyen de
+prouver que le réglage est relu au moment du clic et non figé à l'ouverture.
+
+**Au passage, un contrôle réparé.** « sauvegarde auto plus rapide qu'avant » comparait deux
+mesures arrondies à la milliseconde, toutes deux entre 1 et 3 ms : il flanchait au hasard,
+« 2 ms contre 2 ms ». Mesuré cinq fois, médiane, décimales gardées, l'écart réel apparaît —
+**0,1 ms contre 1,2 ms**. La mesure unique était noyée dans le réchauffement du premier
+appel. Un contrôle qui échoue au hasard use la confiance dans toute la suite ; celui-ci
+affirme maintenant ce qu'il peut prouver : jamais plus lent.
+
+Régression complète : 303 contrôles, 27 suites.
+
 ## V48 — un champ vide doit se voir vide
 
 Signalé à l'usage, et ce n'était pas une panne : tout le code marchait.

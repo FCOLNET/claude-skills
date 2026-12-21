@@ -229,12 +229,18 @@ const t11 = await p.evaluate(async () => {
     marqueHd: !!(ov && ov.querySelector('#srcHd')),
     // le mode se choisit dans la fenêtre, pas dans une boîte « tapez 1 ou 2 »
     mode: !!(ov && ov.querySelector('#srcMode')),
-    defautRemplacer: !!(ov && (ov.querySelector('input[name="srcMode"]:checked') || {}).value === 'remplacer')
+    // V49 — le mode par défaut était « remplacer ». Il est passé à « automatique », qui
+    // se résout avec la nature de la source : une source 💎 remplace, une source ordinaire
+    // complète. « remplacer » en dur dégradait silencieusement une planche déjà servie
+    // en haute résolution dès qu'on y ajoutait un dossier ordinaire — le sens de travail
+    // réel de la responsable communication. Le comportement « remplacer » lui-même reste
+    // vérifié par les contrôles 3, 4, 10 et 15.
+    defautAuto: !!(ov && (ov.querySelector('input[name="srcMode"]:checked') || {}).value === 'auto')
   };
 });
 ck('la fenêtre liste les sources, garde la voie classique et porte le choix du mode',
   t11.ouvert && t11.hd && t11.autre && t11.classique && t11.memo && t11.marqueHd
-  && t11.mode && t11.defautRemplacer,
+  && t11.mode && t11.defautAuto,
   JSON.stringify(t11));
 
 // --- 12. oublier une source la retire du registre ---------------------------

@@ -3559,23 +3559,33 @@ async function showSourceChoice(){
     m.innerHTML='<div style="font-weight:700;font-size:.86rem">'
       +(nPosees>1 ? 'Les '+nPosees+' photos déjà posées' : 'La photo déjà posée')+'</div>'
       +'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#444">'
+      +'<input type="radio" name="srcMode" value="auto" checked style="margin-top:2px">'
+      +'<span><b>Automatique</b> — une source 💎 haute résolution '
+      +(nPosees>1?'les remplace':'la remplace')+', une source ordinaire ne sert que les '
+      +'références encore sans photo. Le bon réglage dans les deux sens : repasser une '
+      +'planche en haute résolution, ou la compléter sans rien dégrader.</span></label>'
+      +'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#444">'
       +'<input type="radio" name="srcMode" value="completer" style="margin-top:2px">'
       +'<span><b>'+(nPosees>1?'Les garder':'La garder')+'</b> — ne servir que les '
-      +'références encore sans photo.</span></label>'
+      +'références encore sans photo, quelle que soit la source.</span></label>'
       +'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#444">'
-      +'<input type="radio" name="srcMode" value="remplacer" checked style="margin-top:2px">'
+      +'<input type="radio" name="srcMode" value="remplacer" style="margin-top:2px">'
       +'<span><b>'+(nPosees>1?'Les remplacer':'La remplacer')+'</b> par celle'
-      +(nPosees>1?'s':'')+' de la source choisie — c\'est ce qui repasse '
-      +'une planche entière en haute résolution sans la refaire.</span></label>';
+      +(nPosees>1?'s':'')+' de la source choisie, même si cette source n\'est pas '
+      +'marquée haute résolution.</span></label>';
     box.appendChild(m);
-    modeRadio=()=>{
+    // Le mode ne peut plus être tranché avant de connaître la source : « remplacer »
+    // n'a pas le même sens selon qu'on vient du disque HD ou d'un dossier ordinaire.
+    // D'où un réglage qui se résout AU MOMENT du clic, avec la nature de la source.
+    modeRadio=(hd)=>{
       const c=m.querySelector('input[name="srcMode"]:checked');
-      return !!c && c.value==='remplacer';
+      const v=c?c.value:'auto';
+      return v==='auto' ? !!hd : v==='remplacer';
     };
   }
 
-  const lancer=async (handle)=>{
-    const mode = modeRadio ? modeRadio() : false;
+  const lancer=async (handle, hd)=>{
+    const mode = modeRadio ? modeRadio(hd) : false;
     fermer();
     await targetedImport(handle, mode);
   };
@@ -3628,7 +3638,7 @@ async function showSourceChoice(){
         }
         return;
       }
-      await lancer(handle);
+      await lancer(handle, src.hd);
     };
     d.appendChild(b);
     box.appendChild(d);
@@ -3668,7 +3678,7 @@ async function showSourceChoice(){
       if (SOURCES.length>8) SOURCES.length=8;
       await sourcesEnregistrer();
     }
-    await lancer(dir);
+    await lancer(dir, chkHd.checked);
   };
   neuf.appendChild(bNeuf);
   box.appendChild(neuf);
