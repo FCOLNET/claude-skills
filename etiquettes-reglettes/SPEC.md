@@ -88,6 +88,26 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   libellé, code, référence, EAN ; tout cocher / décocher sur les lignes filtrées ; « déjà dans la liste » signalé).
   Seuls les articles cochés d'une mise à jour sortent des « prix changés ».
 
+## Modes : étiquettes, ruptures, casse, consulter
+- Sélecteur en haut du Scanner (4 modes) et de la Liste (3 listes). Le mode choisi décide de ce que fait chaque bip
+  (douchette, photo, saisie). Couleur du bouton de scan propre au mode. Mémorisé (`er_mode`).
+- Étiquettes : inchangé. Consulter : prix (promo comprise) et stock, rien n'est ajouté ; raccourcis + Étiquette / + Rupture / + Casse.
+- Ruptures (`er_rupt`) : bip = +1 ; liste avec quantité et stock du magasin. Mail en deux parties : « en stock théorique,
+  à remonter de la réserve » et « stock à zéro, à commander ou vérifier ».
+- Casse / démarque (`er_casse`) : motif choisi avant de biper (Cassé, Abîmé, Périmé (DLC), Vol constaté, Autre ; `er_motif`),
+  modifiable par ligne ; valeur au prix de vente du jour (jamais le prix de revient). Mail groupé par motif avec totaux.
+- Envoi : `mailto:` (adresse mémorisée par liste, `er_mail_rupt` / `er_mail_casse`), corps texte limité à 6 000 caractères ;
+  bouton « Fichier » : CSV (partage du téléphone, sinon téléchargement). Après l'envoi, proposition de vider la liste.
+
+## Stocks par magasin
+- Source : export superviseur (`art_superviseur.CSV`), colonnes `code`, `site0` (entrepôt), `site1` à `site6` (les 6 magasins).
+  Chargé dans Articles › « Mon magasin et les stocks », ou automatiquement si le fichier articles contient ces colonnes.
+  `article.CSV` (table article) n'a pas de stock.
+- Date du stock = date de modification du fichier ; toujours affichée (« stock théorique au … : il a pu bouger depuis »),
+  en rouge au-delà de 36 h. Stocks négatifs affichés à 0.
+- Magasin de l'appareil (`er_store`) choisi une fois ; noms des sites modifiables par la direction (`er_sites`), diffusés.
+- Les stocks voyagent dans la base chiffrée (bundle `stock` : name, date, names, rows `[code, s0…s6]`, articles sans stock omis).
+
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
   Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :

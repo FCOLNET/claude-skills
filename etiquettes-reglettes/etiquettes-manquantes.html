@@ -69,7 +69,7 @@
   .btn.active-mode { background: var(--ok); color: #fff; }
   .btn:disabled { opacity: .5; }
 
-  input[type=text], input[type=number], input[type=search], select {
+  input[type=text], input[type=number], input[type=search], input[type=email], select {
     width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 16px;
   }
   label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
@@ -144,6 +144,25 @@
   .pickfoot { margin-top: 10px; }
   .opl .btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
   .opl .btns .btn { min-width: 104px; }
+  /* modes : étiquettes / ruptures / casse / consulter */
+  .modesel { display: flex; gap: 4px; background: #e9e5e0; border-radius: 12px; padding: 4px; margin-bottom: 8px; }
+  .modesel button { flex: 1; border: 0; background: none; border-radius: 9px; padding: 7px 2px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.15; position: relative; }
+  .modesel button .ic { display: block; font-size: 18px; margin-bottom: 1px; }
+  .modesel button.on { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .modesel button i { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 10.5px; background: var(--brand); color: #fff; border-radius: 8px; padding: 0 5px; }
+  .modehint { font-size: 12.5px; margin: 0 0 10px; }
+  #motifSel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; font-size: 13px; }
+  #motifSel button { border: 1.5px solid var(--line); background: #fff; border-radius: 16px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  #motifSel button.on { border-color: #b23c17; background: #b23c17; color: #fff; }
+  body[data-mode="rupt"] #scanPanel .btn.big { background: #1565c0; }
+  body[data-mode="casse"] #scanPanel .btn.big { background: #6d4c41; }
+  body[data-mode="info"] #scanPanel .btn.big { background: #2e7d32; }
+  .stockbox { margin-top: 10px; padding: 8px 10px; background: #f3f6fb; border-radius: 10px; font-size: 13px; }
+  .stockbox .me { font-size: 16px; margin-bottom: 2px; }
+  .stockbox .oth { color: #444; }
+  .stockbox .swarn { color: #8a6d00; font-size: 12px; margin-top: 4px; }
+  .stockbox .swarn.late { color: #b23c17; font-weight: 600; }
+  .item .motifsel { margin-top: 4px; font-size: 13px; padding: 3px 6px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   .toast {
@@ -250,6 +269,9 @@
 <main>
   <!-- ===================== SCANNER ===================== -->
   <section id="view-scan">
+    <div class="modesel" id="modeSelScan"></div>
+    <div id="motifSel" class="hidden"></div>
+    <p class="muted modehint" id="modeHint"></p>
     <div class="card scanpanel" id="scanPanel">
       <label class="btn block big" for="photoInput">📷 Scanner un code-barres</label>
       <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
@@ -285,10 +307,15 @@
 
   <!-- ===================== LISTE ===================== -->
   <section id="view-list" class="hidden">
+    <div class="modesel" id="modeSelList"></div>
+    <div id="etiqBlock">
     <div class="card hidden" id="todoCard"></div>
     <div class="card hidden" id="promoOps"></div>
     <div class="card" id="listCard"></div>
     <div class="card summary" id="listSummary"></div>
+    </div>
+    <div class="card hidden" id="otherCard"></div>
+    <div class="card summary hidden" id="otherSummary"></div>
   </section>
 
   <!-- ===================== ARTICLES ===================== -->
@@ -316,6 +343,23 @@
         et terminées depuis moins de 30 jours pour remettre les étiquettes au prix normal).</p>
     </div>
 
+    <div class="card" id="stockCard">
+      <h2>Mon magasin et les stocks</h2>
+      <table class="map"><tr><td>Magasin de cet appareil</td><td><select id="storeSel" style="width:100%"></select></td></tr></table>
+      <p class="muted" style="margin:6px 0 10px">Sert pour le stock affiché au scan et pour les listes de ruptures et de casse envoyées par mail.</p>
+      <div id="stockStatus" class="muted">Aucun stock chargé.</div>
+      <label class="btn secondary block" style="margin-top:12px">
+        📦 Charger le fichier stocks (export superviseur)
+        <input type="file" id="stockInput" accept=".csv,.txt,.xls,text/csv,application/vnd.ms-excel" class="hidden">
+      </label>
+      <p class="muted">Colonnes lues : code et site0 à site6 (site0 = entrepôt, site1 à site6 = magasins). Le stock affiché est
+        théorique, à la date du fichier : l'appli l'indique toujours. Le fichier articles superviseur, s'il contient ces colonnes,
+        met aussi les stocks à jour.</p>
+      <details><summary class="muted" style="cursor:pointer">Noms des magasins</summary>
+        <table class="map" id="siteNames" style="margin-top:6px"></table>
+        <p class="muted" style="margin-bottom:0">Diffusés aux équipes avec la mise à jour.</p></details>
+    </div>
+
     <div class="card" id="shareCard">
       <h2>Diffuser aux équipes</h2>
       <p class="muted" style="margin-top:0">Après avoir chargé le nouveau CSV ci-dessus, préparez la mise à jour :
@@ -327,8 +371,8 @@
       <button class="btn block" id="btnShare">📦 Préparer la mise à jour pour les équipes</button>
       <p class="muted" style="margin-bottom:0">Deux fichiers sont téléchargés : <b>etiquettes-npc-site.zip</b>
         à déposer sur Cloudflare (Worker etiquettes-npc) et <b>etiquettes-manquantes.html</b>, la version locale
-        à envoyer par mail. Seuls le code, l'EAN, le libellé, la référence fournisseur, les prix de vente
-        et les promos (prix et dates) sont inclus.</p>
+        à envoyer par mail. Seuls le code, l'EAN, le libellé, la référence fournisseur, les prix de vente,
+        les promos (prix et dates) et les stocks par magasin sont inclus.</p>
     </div>
 
     <div class="card hidden" id="mappingCard">
@@ -1120,6 +1164,7 @@ async function loadArticles() {
     meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || [];
     const pr = await idb.get("promos"); if (pr) setPromos(pr.rows, pr.meta);
     CHANGES = (await idb.get("changes")) || null;
+    const sk = await idb.get("stock"); if (sk) setStock(sk.rows, sk.meta);
   }
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
@@ -1194,13 +1239,16 @@ async function installBundle(b) {
   const pr = b.promos;                     // promos diffusées avec la base (absentes d'une base plus ancienne)
   setPromos(pr ? pr.rows.map(r => Object.fromEntries(pr.cols.map((k, i) => [k, r[i]]))) : [],
     pr ? { name: pr.name, date: pr.date, bundle: true } : null);
-  try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); await savePromos(); } catch {}
+  const sk = b.stock;                      // stocks diffusés avec la base
+  setStock(sk ? sk.rows : [], sk ? { name: sk.name, date: sk.date, bundle: true } : null, sk && sk.names);
+  try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); await savePromos(); await saveStock(); } catch {}
   await recordChanges(before, true);
   return meta;
 }
 function bundleOf(meta) {
   return { v: 1, name: meta.name, date: meta.date, rev: Date.now(), cols: BUNDLE_COLS,
     rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)),
+    stock: STOCK.meta ? { name: STOCK.meta.name, date: STOCK.meta.date, names: SITES, rows: [...STOCK.by].map(([k, v]) => [k, ...v]) } : null,
     promos: PROMO_META ? { name: PROMO_META.name, date: PROMO_META.date, cols: PROMO_COLS, rows: PROMOS.map(x => PROMO_COLS.map(k => x[k])) } : null };
 }
 let CUR_META = null;
@@ -1227,7 +1275,7 @@ $("fileInput").addEventListener("change", async e => {
   const { rows } = parseCsv(text);
   if (rows.length < 2) { toast("Fichier vide ou illisible"); return; }
   const headers = rows[0].map(h => h.trim());
-  pending = { name: file.name, headers, rows: rows.slice(1) };
+  pending = { name: file.name, headers, rows: rows.slice(1), lastModified: file.lastModified };
   const saved = LS.get("er_mapping", null);
   // une colonne ajoutée depuis (ex. référence fournisseur) est devinée, les choix déjà validés sont gardés
   const mapping = saved && saved.sig === headers.join("|") ? { ...guessMapping(headers), ...saved.map } : guessMapping(headers);
@@ -1271,6 +1319,7 @@ $("btnSaveMapping").addEventListener("click", async () => {
   LS.set("er_mapping", { sig: pending.headers.join("|"), map: m });
   indexArticles(); renderDbInfo(meta);
   await recordChanges(before);
+  await loadStockRows(pending.headers, pending.rows, pending.name, pending.lastModified);   // export superviseur : stocks inclus
   $("mappingCard").classList.add("hidden"); pending = null;
   toast(`${fmt(ARTICLES.length)} articles chargés`);
 });
@@ -1592,7 +1641,7 @@ function addToList(a, qty = 1, manual = false, price = null) {
 }
 
 function renderBadge() {
-  const n = LIST.reduce((s, x) => s + x.qty, 0);
+  const n = countOf(listMode());
   $("badge").textContent = n; $("badge").classList.toggle("hidden", n === 0);
 }
 
@@ -1796,6 +1845,12 @@ $("todoCard").addEventListener("click", async e => {
 });
 
 function renderList() {
+  renderModes();
+  const lm = listMode();
+  $("etiqBlock").classList.toggle("hidden", lm !== "etiq");
+  $("otherCard").classList.toggle("hidden", lm === "etiq");
+  if (lm !== "etiq") return renderOther(lm);
+  $("otherSummary").classList.add("hidden");
   renderTodo();
   renderPromoOps();
   const F = FORMATS[FORMAT], n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / F.per);
@@ -1909,6 +1964,7 @@ function handleCode(raw, source = "scan") {
     showResult({ ean: digits(code) === code ? code : "", code: digits(code) === code ? "" : code }, "unknown");
     return;
   }
+  if (MODE !== "etiq") { otherScan(a); if (scanMode) setTimeout(() => mi.focus(), 0); return; }
   const r = addToList(a);
   if (r.dup) { r.item.qty++; saveList(); }       // comme en caisse : chaque bip compte
   beep(r.dup ? "inc" : true);
@@ -1975,7 +2031,8 @@ mi.addEventListener("input", () => {
 $("sugg").addEventListener("click", e => {
   const li = e.target.closest("li"); if (!li) return;
   const a = suggItems[+li.dataset.i];
-  const r = addToList(a); beep(!r.dup); showResult(a, r.dup ? "dup" : "added", r.item);
+  if (MODE !== "etiq") otherScan(a);
+  else { const r = addToList(a); beep(!r.dup); showResult(a, r.dup ? "dup" : "added", r.item); }
   mi.value = ""; $("sugg").classList.add("hidden");
 });
 function manualGo() {
@@ -2689,6 +2746,271 @@ $("listImport").addEventListener("change", async e => {
 /* =====================================================================
    Navigation
    ===================================================================== */
+/* =====================================================================
+   Stocks par magasin (export superviseur : colonnes site0…site6 ; site0 = entrepôt, site1…6 = magasins)
+   Stock théorique à la date du fichier : toujours affiché avec cette date.
+   ===================================================================== */
+let STOCK = { meta: null, by: new Map() };
+const SITE_DEF = ["Entrepôt", "Magasin 1", "Magasin 2", "Magasin 3", "Magasin 4", "Magasin 5", "Magasin 6"];
+let SITES = LS.get("er_sites", SITE_DEF);
+let STORE = +LS.get("er_store", 0) || 0;            // magasin de cet appareil (1…6), 0 = pas choisi
+const siteName = i => (SITES[i] || SITE_DEF[i]);
+function setStock(rows, meta, names) {
+  STOCK = { meta: meta || null, by: new Map((rows || []).map(r => [pKey(r[0]), r.slice(1)])) };
+  if (names && names.length === 7) { SITES = names; LS.set("er_sites", SITES); }
+  renderStockStatus();
+}
+async function saveStock() { try { await idb.set("stock", { meta: STOCK.meta, rows: [...STOCK.by].map(([k, s]) => [k, ...s]) }); } catch {} }
+function stockFromTable(headers, rows) {         // → [[code, s0…s6]] (lignes sans stock nulle part écartées)
+  const h = headers.map(x => String(x).trim().toLowerCase());
+  const iC = h.indexOf("code"), iS = [0, 1, 2, 3, 4, 5, 6].map(i => h.indexOf("site" + i));
+  if (iC < 0 || iS.slice(1).some(i => i < 0)) return null;
+  const out = [];
+  for (const r of rows) {
+    const c = String(r[iC] ?? "").trim(); if (!c) continue;
+    const s = iS.map(i => { const v = i < 0 ? 0 : typeof r[i] === "number" ? r[i] : parseFloat(String(r[i] ?? "").replace(",", ".")); return Math.round(v) || 0; });
+    if (s.some(Boolean)) out.push([c, ...s]);
+  }
+  return out;
+}
+const dateTxt = t => { const d = new Date(t); return d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
+function renderStockStatus() {
+  const el = $("stockStatus"); if (!el) return;
+  el.innerHTML = STOCK.meta ? `<b>${esc(STOCK.meta.name)}</b><br>Stock théorique au ${dateTxt(STOCK.meta.date)} · ${fmt(STOCK.by.size)} articles en stock`
+    : "Aucun stock chargé.";
+  $("storeSel").innerHTML = `<option value="0">— choisir —</option>` + [1, 2, 3, 4, 5, 6].map(i => `<option value="${i}" ${i === STORE ? "selected" : ""}>${esc(siteName(i))}</option>`).join("");
+  $("siteNames").innerHTML = SITES.map((n, i) => `<tr><td>${i ? "site" + i : "site0 (entrepôt)"}</td><td><input type="text" data-site="${i}" value="${esc(n)}" style="width:100%"></td></tr>`).join("");
+}
+async function loadStockRows(headers, rows, name, date) {
+  const st = stockFromTable(headers, rows); if (!st) return false;
+  setStock(st, { name, date: date || Date.now() }); await saveStock();
+  return true;
+}
+$("stockInput").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const rows = buf[0] === 0xD0 && buf[1] === 0xCF ? readXls(buf) : parseCsv(decodeFile(buf)).rows;
+    if (!(await loadStockRows(rows[0] || [], rows.slice(1), file.name, file.lastModified))) {
+      toast("Ce fichier n'a pas les colonnes de stock attendues (code, site0 à site6)", 5000); return; }
+    if (CUR_META) { CUR_META.rev = Date.now(); try { await idb.set("meta", CUR_META); } catch {} }
+    toast(`Stocks chargés : ${fmt(STOCK.by.size)} articles en stock`);
+  } catch (err) { toast("Fichier stock illisible : " + err.message, 5000); }
+});
+$("storeSel").addEventListener("change", () => { STORE = +$("storeSel").value; LS.set("er_store", STORE); toast(STORE ? "Magasin : " + siteName(STORE) : "Magasin non choisi"); });
+$("siteNames").addEventListener("change", e => {
+  const i = e.target.dataset.site; if (i == null) return;
+  SITES = SITES.slice(); SITES[+i] = e.target.value.trim() || SITE_DEF[+i]; LS.set("er_sites", SITES); renderStockStatus();
+});
+const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? [0, 0, 0, 0, 0, 0, 0] : null);
+function stockHtml(a) {
+  const s = stockOf(a); if (!s) return "";
+  const v = i => Math.max(0, s[i]);
+  const others = [1, 2, 3, 4, 5, 6].filter(i => i !== STORE).map(i => `${esc(siteName(i))} <b>${fmt(v(i))}</b>`).join(" · ");
+  const old = Date.now() - STOCK.meta.date > 36 * 3600e3;
+  return `<div class="stockbox">
+    ${STORE ? `<div class="me">📦 Stock ${esc(siteName(STORE))} : <b>${fmt(v(STORE))}</b></div>` : ""}
+    <div class="oth">${STORE ? "Autres : " : "📦 "}${others} · ${esc(siteName(0))} <b>${fmt(v(0))}</b></div>
+    <div class="swarn ${old ? "late" : ""}">⚠ Stock théorique au ${dateTxt(STOCK.meta.date)} : il a pu bouger depuis${STORE ? "" : ". Choisissez votre magasin dans l'onglet Articles"}.</div>
+  </div>`;
+}
+
+/* =====================================================================
+   Modes : étiquettes, ruptures, casse / démarque, consultation (prix et stock sans rien ajouter)
+   ===================================================================== */
+const MODES = {
+  etiq: { nom: "Étiquettes", ico: "🏷" }, rupt: { nom: "Ruptures", ico: "📭" },
+  casse: { nom: "Casse", ico: "💥" }, info: { nom: "Consulter", ico: "🔎" } };
+let MODE = MODES[LS.get("er_mode", "etiq")] ? LS.get("er_mode", "etiq") : "etiq";
+const listMode = () => (MODE === "info" ? "etiq" : MODE);
+const MOTIFS = ["Cassé", "Abîmé", "Périmé (DLC)", "Vol constaté", "Autre"];
+let MOTIF = MOTIFS.includes(LS.get("er_motif", "")) ? LS.get("er_motif", "") : MOTIFS[0];
+const OL = { rupt: LS.get("er_rupt", []), casse: LS.get("er_casse", []) };
+const saveOL = m => { LS.set("er_" + m, OL[m]); renderBadge(); };
+const countOf = m => (m === "etiq" ? LIST.reduce((s, x) => s + x.qty, 0) : m === "info" ? 0 : OL[m].length);
+const HINTS = {
+  etiq: "Chaque bip ajoute l'article à imprimer (ou +1 s'il est déjà listé).",
+  rupt: "Chaque bip ajoute l'article aux ruptures (ou +1). Stock affiché pour savoir s'il est en réserve.",
+  casse: "Chaque bip ajoute l'article à la casse avec le motif choisi (ou +1).",
+  info: "Consultation : prix et stock s'affichent, rien n'est ajouté." };
+function renderModes() {
+  const b = (k, sel) => `<button data-mode="${k}" class="${k === sel ? "on" : ""}"><span class="ic">${MODES[k].ico}</span>${MODES[k].nom}` +
+    (k !== "info" && countOf(k) ? `<i>${countOf(k)}</i>` : "") + `</button>`;
+  $("modeSelScan").innerHTML = Object.keys(MODES).map(k => b(k, MODE)).join("");
+  $("modeSelList").innerHTML = ["etiq", "rupt", "casse"].map(k => b(k, listMode())).join("");
+  $("motifSel").classList.toggle("hidden", MODE !== "casse");
+  $("motifSel").innerHTML = `<span class="muted">Motif :</span>` + MOTIFS.map(m => `<button data-motif="${esc(m)}" class="${m === MOTIF ? "on" : ""}">${esc(m)}</button>`).join("");
+  $("btnFreeEntry").classList.toggle("hidden", MODE !== "etiq");
+  $("scanModeHint").textContent = "Douchette prête : bipez les produits à la suite. " + HINTS[MODE];
+  $("modeHint").textContent = HINTS[MODE];
+  document.body.dataset.mode = MODE;
+}
+function setMode(m) {
+  if (!MODES[m] || m === MODE) return;
+  MODE = m; LS.set("er_mode", m); $("lastResult").innerHTML = "";
+  renderModes(); renderBadge();
+  if (!$("view-list").classList.contains("hidden")) renderList();
+  if (scanMode) mi.focus();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode);
+  const mo = e.target.closest("[data-motif]");
+  if (mo) { MOTIF = mo.dataset.motif; LS.set("er_motif", MOTIF); renderModes(); if (scanMode) mi.focus(); }
+});
+function addOther(m, a, motif = MOTIF) {
+  const key = keyOf(a) + (m === "casse" ? "|" + motif : "");
+  const ex = OL[m].find(x => x.key === key);
+  if (ex) { ex.qty++; ex.t = Date.now(); saveOL(m); return { item: ex, dup: true }; }
+  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key, code: a.code || "", ean: a.ean || "",
+    ref: a.ref || "", lib: a.lib2 ? a.lib + " " + a.lib2 : (a.lib || ""), prix: labelPrice(a).big, qty: 1, t: Date.now() };
+  if (m === "casse") item.motif = motif;
+  OL[m].unshift(item); saveOL(m);
+  return { item, dup: false };
+}
+function otherScan(a) {                    // scan hors mode étiquettes
+  if (MODE === "info") { beep(true); showInfo(a); return; }
+  const r = addOther(MODE, a); beep(r.dup ? "inc" : true); showOther(a, r);
+}
+function priceHtml(a) {
+  const lp = labelPrice(a);
+  return `${lp.old ? `<span class="old">${fmt(lp.old)}</span>` : ""}<span class="price">${lp.big != null ? fmt(lp.big) + " XPF" : "prix ?"}</span>`;
+}
+function artHead(a) {
+  const pr = a.code ? activePromo(a.code) : null;
+  return `<div class="row" style="margin-top:6px"><div class="grow"><div class="t">${esc(a.lib)} ${esc(a.lib2 || "")}</div>
+    <div class="muted">${a.ean ? "EAN " + esc(a.ean) : "pas d'EAN"}${a.code ? " · code " + esc(a.code) : ""}${a.ref ? " · réf. " + esc(a.ref) : ""}</div>
+    ${pr ? `<div class="muted">🏷 En promo jusqu'au ${ymdTxt(pr.d1)}</div>` : ""}</div><div>${priceHtml(a)}</div></div>`;
+}
+function showInfo(a) {
+  $("lastResult").innerHTML = `<div class="card result">
+    <div class="muted">🔎 Consultation (rien n'est ajouté)</div>${artHead(a)}${stockHtml(a)}
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <button class="btn secondary grow" data-q="etiq">+ Étiquette</button>
+      <button class="btn secondary grow" data-q="rupt">+ Rupture</button>
+      <button class="btn secondary grow" data-q="casse">+ Casse</button></div></div>`;
+  $("lastResult").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    const m = b.dataset.q;
+    if (m === "etiq") { const r = addToList(a); if (r.dup) { r.item.qty++; saveList(); } }
+    else addOther(m, a);
+    renderModes(); toast(`Ajouté : ${MODES[m].nom.toLowerCase()}${m === "casse" ? " (" + MOTIF + ")" : ""}`);
+    if (scanMode) mi.focus();
+  });
+}
+function showOther(a, r) {
+  const m = MODE, it = r.item, word = m === "rupt" ? "aux ruptures" : "à la casse";
+  $("lastResult").innerHTML = `<div class="card result ${r.dup ? "warn" : ""}">
+    <div class="muted">${r.dup ? `+1 · quantité ${it.qty}` : "✓ Ajouté " + word}${m === "casse" ? " · motif : <b>" + esc(it.motif) + "</b>" : ""}</div>
+    ${artHead(a)}${stockHtml(a)}
+    <div class="row" style="margin-top:10px"><button class="btn secondary" data-u="1">↶ Annuler</button></div></div>`;
+  $("lastResult").querySelector("[data-u]").onclick = () => {
+    if (it.qty > 1) it.qty--; else OL[m] = OL[m].filter(x => x !== it);
+    saveOL(m); renderModes(); $("lastResult").innerHTML = ""; toast("Dernier bip annulé");
+    if (scanMode) mi.focus();
+  };
+  renderModes();
+}
+
+/* ---------- Listes ruptures / casse : affichage, envoi par mail ---------- */
+function renderOther(m) {
+  const L = OL[m];
+  const st = a => { const s = stockOf(a); return s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE]))}` : ""; };
+  $("otherCard").innerHTML = L.length ? L.map(x => `
+    <div class="item" data-oid="${x.id}">
+      <div class="info"><div class="lib">${esc(x.lib)}</div>
+        <div class="meta">${x.code ? "code " + esc(x.code) : esc(x.ean)}${x.ref ? " · réf. " + esc(x.ref) : ""}${m === "rupt" ? st(x) : x.prix != null ? " · " + fmt(x.prix) + " XPF" : ""}</div>
+        ${m === "casse" ? `<select data-o="motif" class="motifsel">${MOTIFS.map(o => `<option ${o === x.motif ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : ""}</div>
+      <div class="qty"><button data-o="minus">−</button><span>${x.qty}</span><button data-o="plus">+</button></div>
+    </div>`).join("")
+    : `<p class="muted" style="margin:0">${m === "rupt" ? "Aucune rupture pour l'instant. Au Scanner, choisissez « Ruptures » et bipez les produits manquants en rayon."
+      : "Aucune casse pour l'instant. Au Scanner, choisissez « Casse », le motif, puis bipez les produits."}</p>`;
+  const sum = $("otherSummary"); sum.classList.toggle("hidden", !L.length);
+  if (!L.length) return;
+  const units = L.reduce((s, x) => s + x.qty, 0), val = L.reduce((s, x) => s + (x.prix || 0) * x.qty, 0);
+  sum.innerHTML = `
+    <div class="row" style="margin-bottom:8px"><div class="grow"><b>${plural(L.length, "article")}</b> · ${plural(units, "unité")}
+      ${m === "casse" ? `<div class="muted">Valeur au prix de vente : <b>${fmt(val)} XPF</b></div>` : ""}
+      <div class="muted">${STORE ? esc(siteName(STORE)) : "Magasin non choisi (onglet Articles)"}</div></div>
+      <button class="btn danger" data-o="clear">Vider</button></div>
+    <input type="email" id="mailTo" placeholder="Adresse e-mail du destinataire" value="${esc(LS.get("er_mail_" + m, ""))}" autocomplete="email" style="width:100%;margin-bottom:8px">
+    <div class="row"><button class="btn grow" data-o="mail">✉ Envoyer par mail</button>
+      <button class="btn secondary" data-o="share">Fichier</button></div>`;
+}
+$("otherSummary").addEventListener("change", e => { if (e.target.id === "mailTo") LS.set("er_mail_" + listMode(), e.target.value.trim()); });
+$("otherCard").addEventListener("change", e => {
+  if (e.target.dataset.o !== "motif") return;
+  const x = OL.casse.find(i => i.id === e.target.closest(".item").dataset.oid); if (!x) return;
+  x.motif = e.target.value; x.key = x.key.replace(/\|.*$/, "") + "|" + x.motif; saveOL("casse");
+});
+$("otherCard").addEventListener("click", e => {
+  const o = e.target.closest("button[data-o]")?.dataset.o; if (!o) return;
+  const m = listMode(), x = OL[m].find(i => i.id === e.target.closest(".item").dataset.oid); if (!x) return;
+  if (o === "plus") x.qty++;
+  if (o === "minus") { x.qty--; if (x.qty <= 0) OL[m] = OL[m].filter(i => i !== x); }
+  saveOL(m); renderList();
+});
+$("otherSummary").addEventListener("click", async e => {
+  const o = e.target.closest("button[data-o]")?.dataset.o; if (!o) return;
+  const m = listMode();
+  if (o === "clear") { if (await ask(`Vider la liste ${m === "rupt" ? "des ruptures" : "de la casse"} ?`, "Vider")) { OL[m] = []; saveOL(m); renderList(); } return; }
+  if (!STORE) { toast("Choisissez d'abord votre magasin (onglet Articles)", 4000); return; }
+  const rep = mailReport(m);
+  if (o === "share") { await shareReport(m, rep); return; }
+  const to = ($("mailTo").value || "").trim(); LS.set("er_mail_" + m, to);
+  let body = rep.text;
+  if (body.length > 6000) body = body.slice(0, 6000).replace(/\n[^\n]*$/, "") + "\n… liste tronquée : envoyez aussi le fichier (bouton « Fichier »).";
+  openMail(`mailto:${to.split(/[;,\s]+/).filter(Boolean).map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(rep.subject)}&body=${encodeURIComponent(body)}`);
+  setTimeout(async () => {
+    if (await ask("Une fois le mail parti, vider la liste ?", "Vider", "Garder")) { OL[m] = []; saveOL(m); renderList(); }
+  }, 1200);
+});
+function openMail(url) { location.href = url; }
+function mailReport(m) {
+  const L = OL[m].slice().reverse(), now = new Date(), shop = siteName(STORE);
+  const when = now.toLocaleDateString("fr-FR") + " " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const line = x => `- ${x.code || x.ean}  ${x.lib}${x.ref ? "  (réf. " + x.ref + ")" : ""}`;
+  const lines = [];
+  let subject;
+  if (m === "rupt") {
+    subject = `Ruptures ${shop} – ${when} – ${plural(L.length, "article")}`;
+    lines.push(`Ruptures relevées en rayon – ${shop} – ${when}`, `${plural(L.length, "article")}.`);
+    const st = x => { const s = stockOf(x); return s ? Math.max(0, s[STORE]) : null; };
+    if (STOCK.meta) {
+      lines.push(`Stock théorique au ${dateTxt(STOCK.meta.date)} (il a pu bouger depuis).`, "");
+      const res = L.filter(x => st(x) > 0), zero = L.filter(x => !(st(x) > 0));
+      if (res.length) { lines.push(`EN STOCK THÉORIQUE (${res.length}) – à remonter de la réserve :`); res.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · stock ${st(x)}`)); lines.push(""); }
+      if (zero.length) { lines.push(`STOCK À ZÉRO (${zero.length}) – à commander ou vérifier :`); zero.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
+    } else { lines.push(""); L.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
+  } else {
+    const val = L.reduce((s, x) => s + (x.prix || 0) * x.qty, 0), units = L.reduce((s, x) => s + x.qty, 0);
+    subject = `Casse / démarque ${shop} – ${when} – ${fmt(val)} XPF`;
+    lines.push(`Casse / démarque – ${shop} – ${when}`, `${plural(L.length, "ligne")} · ${plural(units, "unité")} · valeur ${fmt(val)} XPF (prix de vente)`, "");
+    for (const mo of MOTIFS) {
+      const g = L.filter(x => x.motif === mo); if (!g.length) continue;
+      const gv = g.reduce((s, x) => s + (x.prix || 0) * x.qty, 0);
+      lines.push(`${mo.toUpperCase()} (${fmt(gv)} XPF) :`);
+      g.forEach(x => lines.push(`${line(x)} · ${x.qty} × ${x.prix != null ? fmt(x.prix) : "?"} = ${fmt((x.prix || 0) * x.qty)} XPF`));
+      lines.push("");
+    }
+  }
+  lines.push("Envoyé depuis l'appli Étiquettes manquantes.");
+  const csvHead = m === "rupt" ? ["code", "ean", "libelle", "ref_fournisseur", "quantite", "stock_magasin", "magasin", "date"]
+    : ["code", "ean", "libelle", "ref_fournisseur", "quantite", "prix_vente", "valeur", "motif", "magasin", "date"];
+  const q = s => '"' + String(s ?? "").replace(/"/g, '""') + '"';
+  const csv = [csvHead.join(";")].concat(L.map(x => (m === "rupt"
+    ? [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, (() => { const s = stockOf(x); return s ? Math.max(0, s[STORE]) : ""; })(), q(shop), q(when)]
+    : [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, x.prix ?? "", (x.prix || 0) * x.qty, q(x.motif), q(shop), q(when)]).join(";"))).join("\r\n");
+  return { subject, text: lines.join("\n"), csv };
+}
+async function shareReport(m, rep) {
+  const name = `${m === "rupt" ? "ruptures" : "casse"}-${stamp()}.csv`;
+  const blob = new Blob(["\ufeff" + rep.csv], { type: "text/csv" });
+  try {
+    const file = new File([blob], name, { type: "text/csv" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: rep.subject, text: rep.subject }); return; }
+  } catch (err) { if (err && err.name === "AbortError") return; }
+  await saveFile(name, blob);
+}
+
 function showView(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
   ["scan", "list", "data"].forEach(x => $("view-" + x).classList.toggle("hidden", x !== v));
@@ -2704,7 +3026,9 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show
   if (!/^https?:$/.test(location.protocol)) $("shareCard").classList.add("hidden");   // version locale : diffusion depuis le site seulement
   $("shareCode").value = LS.get("er_code", "");
   if (LS.get("er_scanmode", false)) setScanMode(true);
+  renderModes(); renderStockStatus();
   const meta = await loadArticles();
+  renderStockStatus(); renderBadge();
   if (!meta) showView("data");
   if (!FRAMED && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
