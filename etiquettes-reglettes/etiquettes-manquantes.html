@@ -188,6 +188,12 @@
   .fmtsel button svg { display: block; margin: 0 auto 4px; }
   .fmtsel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
   #promoOps summary { font-weight: 600; cursor: pointer; }
+  #todoCard h3 { margin: 0 0 2px; font-size: 16px; }
+  #todoCard .opl { flex-wrap: wrap; }
+  #todoCard details { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+  #todoCard details summary { cursor: pointer; color: var(--brand); }
+  #todoCard details div { padding: 2px 0; }
+  #todoCard .btn:disabled { background: #e6f4ea; color: var(--ok); opacity: 1; }
   .opl { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .opl:first-of-type { border-top: 0; }
   .opl .grow small { display: block; color: var(--muted); font-size: 12px; }
@@ -258,6 +264,7 @@
 
   <!-- ===================== LISTE ===================== -->
   <section id="view-list" class="hidden">
+    <div class="card hidden" id="todoCard"></div>
     <div class="card hidden" id="promoOps"></div>
     <div class="card" id="listCard"></div>
     <div class="card summary" id="listSummary"></div>
@@ -1073,6 +1080,7 @@ async function loadArticles() {
   try {
     meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || [];
     const pr = await idb.get("promos"); if (pr) setPromos(pr.rows, pr.meta);
+    CHANGES = (await idb.get("changes")) || null;
   }
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
@@ -1140,6 +1148,7 @@ async function getBundle() {
   return b && b.v === 2 && b.enc && b.enc.data ? b : null;
 }
 async function installBundle(b) {
+  const before = priceSnapshot();         // prix de la base précédente : pour la liste des étiquettes à refaire
   const cols = Array.isArray(b.cols) ? b.cols : BUNDLE_COLS;   // une base plus ancienne n'a pas toutes les colonnes
   ARTICLES = b.rows.map(r => { const a = {}; BUNDLE_COLS.forEach(k => { const i = cols.indexOf(k); a[k] = (i >= 0 ? r[i] : null) ?? (k === "prix" || k === "promo" ? null : ""); }); return a; });
   const meta = { name: b.name, date: b.date, rev: bundleRev(b), count: ARTICLES.length, bundle: true };
@@ -1147,6 +1156,7 @@ async function installBundle(b) {
   setPromos(pr ? pr.rows.map(r => Object.fromEntries(pr.cols.map((k, i) => [k, r[i]]))) : [],
     pr ? { name: pr.name, date: pr.date, bundle: true } : null);
   try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); await savePromos(); } catch {}
+  await recordChanges(before, true);
   return meta;
 }
 function bundleOf(meta) {
@@ -1214,12 +1224,14 @@ function renderMapPreview() {
 }
 $("btnSaveMapping").addEventListener("click", async () => {
   const m = currentMapping();
+  const before = priceSnapshot();
   ARTICLES = buildArticles(pending.rows, m);
   const meta = { name: pending.name, date: Date.now(), count: ARTICLES.length };
   try { await idb.set("articles", ARTICLES.map(({ _s, ...a }) => a)); await idb.set("meta", meta); }
   catch { toast("Fichier chargé pour cette session seulement (stockage indisponible)", 4000); }
   LS.set("er_mapping", { sig: pending.headers.join("|"), map: m });
   indexArticles(); renderDbInfo(meta);
+  await recordChanges(before);
   $("mappingCard").classList.add("hidden"); pending = null;
   toast(`${fmt(ARTICLES.length)} articles chargés`);
 });
@@ -1416,7 +1428,9 @@ $("promoInput").addEventListener("change", async e => {
       out.push(x);
     }
     const meta = { name: file.name, date: Date.now() };
+    const before = priceSnapshot();
     setPromos(out, meta); await savePromos();
+    await recordChanges(before);
     if (CUR_META) { CUR_META.rev = Date.now(); try { await idb.set("meta", CUR_META); } catch {} }   // la base de l'appareil devient la plus récente
     renderList();
     toast(`${fmt(out.length)} lignes promo gardées` + (sansBaisse ? ` · ${fmt(sansBaisse)} sans baisse de prix ignorées` : ""), 4500);
@@ -1485,8 +1499,8 @@ $("btnShare").onclick = async () => {
 let LIST = LS.get("er_list", []);
 const saveList = () => { LS.set("er_list", LIST); renderBadge(); };
 const keyOf = a => (a.ean ? "E" + stripZeros(a.ean) : "C" + (a.code || a.lib));
-function labelPrice(a) {               // prix à imprimer aujourd'hui : promo du fichier promo, sinon prix soldé, sinon prix normal
-  const pr = a && a.code ? activePromo(a.code) : null;
+function labelPrice(a, day = today()) {   // prix à imprimer ce jour-là : promo du fichier promo, sinon prix soldé, sinon prix normal
+  const pr = a && a.code ? activePromo(a.code, day) : null;
   if (pr) return { big: pr.p, old: pr.n, op: pr.op, end: pr.d1 };
   return a.promo ? { big: a.promo, old: a.prix } : { big: a.prix, old: a.old || null };
 }
@@ -1561,14 +1575,16 @@ function renderPromoOps() {
 $("promoOps").addEventListener("click", e => {
   const b = e.target.closest("[data-op]"); if (!b) return;
   const o = promoOps().find(x => x.op === b.dataset.op); if (!o) return;
-  let added = 0, dup = 0, miss = 0;
   // ordre du fichier promo = ordre d'impression (premier ajouté = premier imprimé)
-  for (const x of o.rows) {
-    const a = lookup(x.c); if (!a) { miss++; continue; }
-    // opération en cours ou à venir : prix de l'opération ; terminée : prix du jour (normal, ou autre promo en cours)
-    const price = o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 };
+  // opération en cours ou à venir : prix de l'opération ; terminée : prix du jour (normal, ou autre promo en cours)
+  const miss = o.rows.filter(x => !codeLookup(x.c)).length;
+  addMany(o.rows.filter(x => codeLookup(x.c)).map(x => ({ a: codeLookup(x.c), price: o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 } })), miss);
+});
+function addMany(entries, miss = 0) {    // [{ a, price }] : ajoute à la liste ; déjà listé → prix mis à jour
+  let added = 0, dup = 0;
+  for (const { a, price } of entries) {
     const r = addToList(a, 1, false, price);
-    if (r.dup) {                         // déjà dans la liste : on met son prix à jour
+    if (r.dup) {
       const lp = price || labelPrice(a);
       Object.assign(r.item, { prix: lp.big, old: lp.old, promoOp: lp.op || "", promoEnd: lp.end || 0 });
       dup++;
@@ -1577,9 +1593,118 @@ $("promoOps").addEventListener("click", e => {
   saveList(); renderList();
   toast(`${fmt(added)} article${added > 1 ? "s" : ""} ajouté${added > 1 ? "s" : ""}` + (dup ? ` · ${dup} déjà dans la liste (prix mis à jour)` : "") +
     (miss ? ` · ${miss} absent${miss > 1 ? "s" : ""} du fichier articles` : ""), 4000);
+}
+
+/* ---------- Étiquettes à refaire : prix changés par une mise à jour, et changements de prix datés (promos) ---------- */
+let CHANGES = null;   // { upd: date, items: { CODE: { k: "prix", b: ancien prix, o: ancien barré } | { k: "new" } } }
+const P = lp => [lp.big ?? null, lp.old ?? null];
+const samePrice = (x, y) => { const [a, b] = P(x), [c, d] = P(y); return a === c && b === d; };
+function codeLookup(c) {
+  const s = normCode(c); let i = byCode.get(s);
+  if (i === undefined && /^\d+$/.test(s)) i = byCode.get("#" + stripZeros(s));
+  return i !== undefined ? ARTICLES[i] : null;
+}
+function priceSnapshot() {
+  const m = new Map(); for (const a of ARTICLES) if (a.code) m.set(normCode(a.code), labelPrice(a)); return m;
+}
+async function recordChanges(before, announce = false) {   // compare la base d'avant à la nouvelle
+  if (!before || !before.size) return;                        // premier chargement : rien à comparer
+  const items = CHANGES ? { ...CHANGES.items } : {};
+  let n = 0;
+  for (const a of ARTICLES) {
+    if (!a.code) continue;
+    const k = normCode(a.code); if (items[k]) continue;       // déjà en attente : on garde le prix d'origine
+    const b = before.get(k), lp = labelPrice(a);
+    if (!b) { if (lp.big != null) { items[k] = { k: "new" }; n++; } }
+    else if (!samePrice(b, lp)) { const [pb, po] = P(b); items[k] = { k: "prix", b: pb, o: po }; n++; }
+  }
+  if (!n && CHANGES) return;
+  CHANGES = { upd: Date.now(), items };
+  try { await idb.set("changes", CHANGES); } catch {}
+  if (announce && n) toast(`Mise à jour installée : ${fmt(n)} étiquette${n > 1 ? "s" : ""} à refaire (onglet Liste)`, 5000);
+}
+function liveChanges() {               // changements encore à imprimer (prix revenu à l'ancien : retiré)
+  if (!CHANGES) return [];
+  const out = [];
+  for (const a of ARTICLES) {
+    const c = a.code && CHANGES.items[normCode(a.code)]; if (!c) continue;
+    const lp = labelPrice(a);
+    if (c.k === "prix" && samePrice({ big: c.b, old: c.o }, lp)) continue;
+    out.push({ a, k: c.k, b: c.b, lp });
+  }
+  return out;
+}
+async function dropChanges(list) {
+  if (!CHANGES) return;
+  if (list) list.forEach(x => delete CHANGES.items[normCode(x.a.code)]);
+  if (!list || !Object.keys(CHANGES.items).length) CHANGES = null;
+  try { await idb.set("changes", CHANGES); } catch {}
+}
+const ymdDate = n => new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100);
+const addDays = (n, k) => { const d = ymdDate(n); d.setDate(d.getDate() + k); return ymd(d); };
+function priceDays() {                 // jours où des prix changent (début ou lendemain de fin de promo), d'aujourd'hui à J+7
+  const t = today(), lim = addDays(t, 7), days = new Set();
+  for (const x of PROMOS) for (const d of [x.d0, addDays(x.d1, 1)]) if (d >= t && d <= lim) days.add(d);
+  return [...days].sort((a, b) => a - b);
+}
+function dayChanges(D) {               // articles dont le prix à afficher change le jour D par rapport à la veille
+  const veille = addDays(D, -1), seen = new Set(), out = [];
+  for (const x of PROMOS) {
+    if (x.d0 !== D && addDays(x.d1, 1) !== D) continue;
+    const a = codeLookup(x.c); if (!a || seen.has(a)) continue; seen.add(a);
+    const lp = labelPrice(a, D), prev = labelPrice(a, veille);
+    if (samePrice(prev, lp) || lp.big == null) continue;
+    out.push({ a, b: prev.big, lp, k: lp.op ? (prev.op ? "chg" : "in") : "out" });
+  }
+  return out;
+}
+const dayName = D => { const t = today(), d = ymdDate(D).toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "2-digit" });
+  return D === t ? "Aujourd'hui, " + d : D === addDays(t, 1) ? "Demain, " + d : d.charAt(0).toUpperCase() + d.slice(1); };
+const plural = (n, w) => `${fmt(n)} ${w}${n > 1 ? "s" : ""}`;
+let TODO = {};
+function renderTodo() {
+  const box = $("todoCard"), open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.k));
+  const ch = liveChanges(), prix = ch.filter(x => x.k === "prix"), neu = ch.filter(x => x.k === "new");
+  const days = PROMOS.length ? priceDays().map(D => ({ D, l: dayChanges(D) })).filter(x => x.l.length) : [];
+  TODO = { prix, new: neu }; days.forEach(x => TODO["d" + x.D] = x.l);
+  const inList = new Set(LIST.map(x => x.key)), left = l => l.filter(x => !inList.has(keyOf(x.a))).length;
+  const detail = (k, l) => `<details data-k="${k}"${open.has(k) ? " open" : ""}><summary>voir la liste</summary>` +
+    l.slice(0, 300).map(x => `<div>${esc(x.a.code)} · ${esc(x.a.lib)} : ${x.k === "new" ? "nouvel article" : (x.b != null ? fmt(x.b) : "?") + " → "}` +
+      `<b>${x.lp.big != null ? fmt(x.lp.big) : "?"}</b>${x.lp.old ? ` (barré ${fmt(x.lp.old)})` : ""}</div>`).join("") +
+    (l.length > 300 ? `<div>… et ${fmt(l.length - 300)} autres</div>` : "") + `</details>`;
+  const btn = (k, l) => { const n = left(l); return n ? `<button class="btn" data-todo="${k}">Ajouter</button>` : `<button class="btn" disabled>✓ Dans la liste</button>`; };
+  const rows = [];
+  const upd = CHANGES ? new Date(CHANGES.upd).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "";
+  if (prix.length) rows.push(`<div class="opl"><div class="grow">Mise à jour du ${upd} : ${plural(prix.length, "prix changé")}
+    <small>${plural(prix.filter(x => x.lp.big > x.b).length, "hausse")} · ${plural(prix.filter(x => x.lp.big < x.b).length, "baisse")} · nouveau prix dès maintenant</small></div>${btn("prix", prix)}${detail("prix", prix)}</div>`);
+  if (neu.length) rows.push(`<div class="opl"><div class="grow">${neu.length > 1 ? fmt(neu.length) + " nouveaux articles" : "1 nouvel article"} dans la mise à jour
+    <small>pas encore d'étiquette en rayon</small></div>${btn("new", neu)}${detail("new", neu)}</div>`);
+  for (const { D, l } of days) {
+    const nIn = l.filter(x => x.k === "in").length, nOut = l.filter(x => x.k === "out").length, nChg = l.length - nIn - nOut;
+    rows.push(`<div class="opl"><div class="grow">${dayName(D)} : ${plural(l.length, "article")} changent de prix
+      <small>${[nIn && `${fmt(nIn)} entrent en promo`, nOut && `${fmt(nOut)} reviennent au prix normal`, nChg && `${fmt(nChg)} changent de promo`].filter(Boolean).join(" · ")}${D > today() ? " · étiquettes au prix de ce jour-là" : ""}</small></div>
+      ${btn("d" + D, l)}${detail("d" + D, l)}</div>`);
+  }
+  box.classList.toggle("hidden", !rows.length);
+  if (!rows.length) return;
+  box.innerHTML = `<h3>🔔 Étiquettes à refaire</h3>
+    <p class="muted" style="font-size:13px;margin:0 0 4px">Prix qui ont changé ou vont changer : ajoute-les à la liste, imprime, pose au bon moment.</p>
+    ${rows.join("")}${CHANGES ? `<button class="btn ghost" data-todo="ignore" style="font-size:12.5px;padding:6px 0 0">Ignorer les changements de la mise à jour</button>` : ""}`;
+}
+$("todoCard").addEventListener("click", async e => {
+  const b = e.target.closest("[data-todo]"); if (!b) return;
+  const k = b.dataset.todo;
+  if (k === "ignore") { if (await ask("Ne plus proposer les prix changés par la mise à jour ?", "Ignorer", "Annuler")) { await dropChanges(null); renderList(); } return; }
+  const l = TODO[k]; if (!l) return;
+  const D = k[0] === "d" ? +k.slice(1) : 0;
+  // jour à venir : étiquettes au prix de ce jour-là ; sinon prix du jour
+  addMany(l.map(x => ({ a: x.a, price: D ? x.lp : null })));
+  if (!D) await dropChanges(l);
+  renderList();
 });
 
 function renderList() {
+  renderTodo();
   renderPromoOps();
   const F = FORMATS[FORMAT], n = LIST.reduce((s, x) => s + x.qty, 0), sheets = Math.ceil(n / F.per);
   if (!LIST.length) {

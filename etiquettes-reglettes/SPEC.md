@@ -73,6 +73,18 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   au prix promo ; « Prix normal » (opération terminée) les remet au prix du jour pour réimprimer.
 - Les promos voyagent dans la base chiffrée diffusée aux équipes (bundle `promos`), comme les articles.
 
+## Étiquettes à refaire (onglet Liste)
+- À chaque installation d'une base plus récente (zip déposé, CSV ou fichier promo chargé à la main), l'appli compare
+  le prix à afficher aujourd'hui (promo comprise) avant et après, article par article, sur l'appareil :
+  « Mise à jour du jj/mm : N prix changés » (hausses / baisses) et « N nouveaux articles » (avec un prix).
+  Les changements non traités s'additionnent d'une mise à jour à l'autre (on garde le prix d'origine) ; un article
+  revenu à son ancien prix sort de la liste. « Ajouter » les met dans la liste au prix du jour et les retire ;
+  « Ignorer » efface tout. Stockage IndexedDB `changes`. Message à l'ouverture après une mise à jour.
+- Changements datés, d'aujourd'hui à J+7 : jours de début de promo et lendemains de fin de promo, avec le nombre
+  d'articles qui entrent en promo / reviennent au prix normal / changent de promo. « Ajouter » met les étiquettes
+  au prix de ce jour-là (impression la veille, pose le matin).
+- Chaque ligne a « voir la liste » (code, libellé, ancien → nouveau prix, 300 lignes au plus).
+
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
   Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :
