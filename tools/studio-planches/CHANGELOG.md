@@ -1,5 +1,43 @@
 # Studio Planches Contacts — journal des versions
 
+## V48 — un champ vide doit se voir vide
+
+Signalé à l'usage, et ce n'était pas une panne : tout le code marchait.
+
+Le champ « Dossier des photos sur le serveur » affichait en gris clair, à titre
+d'exemple, un chemin complet et plausible — l'adresse réelle du serveur de la maison,
+`\\10.10.101.52\SMRC_photo`. Rien à l'écran ne distinguait ce texte grisé d'une valeur
+enregistrée. On lisait donc le bon chemin, on cliquait sur « Copier les 73 photos en
+local », et une fenêtre modale venait **recouvrir le champ** pour réclamer le chemin
+qu'on croyait justement y lire — en le redonnant en exemple, mot pour mot.
+
+Un exemple qui ressemble à une réponse n'est pas un exemple, c'est un piège. Trois
+changements :
+
+- **Le texte grisé s'annonce comme tel** : `exemple : \\serveur\dossier-photos`. Une
+  forme, plus une adresse. Impossible de la confondre avec une valeur enregistrée.
+- **Le dossier habituel se prend en un clic**, juste sous le champ. Il reste proposé,
+  jamais imposé : un chemin faux ne provoquerait aucune erreur visible — la copie
+  recopierait zéro fichier et la planche resterait vide — donc c'est un geste de la
+  personne qui l'engage, pas un préremplissage. Le raccourci disparaît dès que le champ
+  est rempli, pour ne pas inviter à écraser une saisie volontaire.
+- **Le message reste à côté du champ**, en rouge, au lieu d'une fenêtre qui le masque.
+  Et il nomme le malentendu plutôt que de répéter l'ordre incompris : « Ce champ est
+  vide : le chemin en gris clair n'est qu'un exemple, pas une valeur enregistrée. »
+
+Au passage, un défaut voisin : l'encart refuse de se reconstruire tant que le focus est
+dedans — à raison, pour ne pas effacer une saisie en cours. Mais le signalement place
+justement le focus dans le champ ; cliquer le raccourci ensuite remplissait le champ
+sans rafraîchir l'encart, et le raccourci restait affiché comme si le clic n'avait rien
+fait. Le raccourci rend donc la main avant de reconstruire.
+
+Quand le fichier de planches donne lui-même des chemins photo, rien ne change : le champ
+est prérempli avec le premier dossier trouvé, et aucun raccourci ne vient le concurrencer.
+
+23 contrôles dédiés, portant sur ce qui se voit — le texte grisé, la présence du
+raccourci, l'absence de fenêtre modale, le message et sa place. Régression complète :
+292 contrôles, 26 suites.
+
 ## V47 — le bon format part chez InDesign, et la vignette existe quand même
 
 La photothèque contient le même produit en PSD, EPS, PNG et JPEG. L'ordre imposé par la

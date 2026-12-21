@@ -1262,6 +1262,11 @@ const COPY_DEST='%USERPROFILE%\\PHOTOS_PLANCHES';
 // fonctionne dépendait d'une colonne facultative, et un catalogue sans cette colonne
 // renvoyait l'utilisateur vers la fenêtre de sélection qui fait planter le navigateur.
 let PHOTO_SRC_DIR = '';
+// Le chemin du serveur photo de la maison. Il ne sert QUE d'exemple et de raccourci
+// proposé : il n'est jamais pris tout seul. Un chemin faux ne ferait pas d'erreur
+// visible — robocopy recopierait zéro fichier et la planche resterait vide — donc
+// c'est un clic de la personne qui l'engage, jamais une valeur par défaut.
+const EXEMPLE_SRC = '\\\\10.10.101.52\\SMRC_photo';
 function robocopyLines(codesVoulus, dest){
   const parDossier=new Map();
   const ajoute=(dir,motif)=>{
@@ -1426,6 +1431,26 @@ function showCommandOverlay(cmd, nb){
 
 // Encart « voici le dossier à sélectionner », avec copie du chemin : les fenêtres de
 // sélection Windows acceptent un chemin UNC collé dans le champ « Nom du fichier ».
+// Dit CE QUI MANQUE et POURQUOI on a pu croire le contraire. « Indique d'abord le
+// dossier » devant un champ qui affiche un chemin en gris n'explique rien : la phrase
+// doit nommer le malentendu, sinon on la relit en cherchant où est le piège.
+function signalerDossierManquant(){
+  const i=$('photoSrcDir');
+  if (!i){
+    alert("Indique d'abord le dossier des photos sur le serveur, juste au-dessus du bouton.");
+    return;
+  }
+  i.style.borderColor='#B3122B'; i.style.background='#FFF5F6';
+  const e=$('photoSrcErr');
+  if (e){
+    e.textContent="Ce champ est vide : le chemin en gris clair n'est qu'un exemple, pas une valeur enregistrée. "
+      +"Colle le chemin du dossier, ou prends le raccourci juste en dessous.";
+    e.style.display='block';
+  }
+  i.focus();
+  try{ i.scrollIntoView({block:'center', behavior:'smooth'}); }catch(err){ i.scrollIntoView(); }
+}
+
 function renderPhotoFolders(){
   const box=$('photoFolders'); if(!box) return;
   // ne pas reconstruire pendant que l'utilisateur saisit le dossier source
@@ -1450,7 +1475,12 @@ function renderPhotoFolders(){
     lab.textContent='Dossier des photos sur le serveur';
     const inp=document.createElement('input');
     inp.type='text'; inp.id='photoSrcDir';
-    inp.placeholder='\\\\10.10.101.52\\SMRC_photo';
+    // Le texte grisé doit se lire comme un EXEMPLE, jamais comme une valeur déjà saisie.
+    // Un chemin complet et plausible affiché en gris se lit comme un champ rempli : on
+    // clique sur le bouton, et l'outil répond « indique d'abord le dossier » en montrant
+    // à l'écran ce qu'on croyait justement avoir indiqué. L'exemple exact est proposé
+    // juste en dessous, en un clic, où il est sans ambiguïté une proposition.
+    inp.placeholder='exemple : \\\\serveur\\dossier-photos';
     inp.value=PHOTO_SRC_DIR||(list.length?list[0][0]:'');
     inp.style.cssText='width:100%;padding:9px 12px;border:1px solid #ccc;border-radius:8px;font-size:.85rem;font-family:monospace';
     inp.addEventListener('input',()=>{ PHOTO_SRC_DIR=inp.value.trim(); });
@@ -1463,7 +1493,56 @@ function renderPhotoFolders(){
     hint.style.cssText='font-size:.7rem;color:#888;margin-top:4px';
     hint.textContent='Ton fichier de planches ne donne pas les chemins photo : indique le dossier une fois, il sera mémorisé. '
       +'Les photos y sont cherchées par leur code article, quelle que soit leur extension.';
-    wrap.appendChild(lab); wrap.appendChild(inp); wrap.appendChild(hint);
+    // L'erreur s'affiche SOUS le champ, pas dans une fenêtre modale : une fenêtre qui
+    // dit « remplis le champ au-dessus » en recouvrant ce champ est précisément ce qui
+    // a fait perdre du temps. Ici le message et le champ sont visibles ensemble.
+    const err=document.createElement('div');
+    err.id='photoSrcErr';
+    err.style.cssText='display:none;font-size:.72rem;color:#B3122B;font-weight:600;margin-top:5px';
+    inp.addEventListener('input',()=>{
+      inp.style.borderColor='#ccc'; inp.style.background='';
+      err.style.display='none';
+    });
+    wrap.appendChild(lab); wrap.appendChild(inp); wrap.appendChild(err);
+    // Raccourci : un chemin UNC se recopie mal à la main, et un caractère de travers fait
+    // échouer la copie sans message compréhensible.
+    //
+    // Proposé seulement quand le champ est vide, et il ne peut alors y avoir qu'UN seul
+    // candidat : le dossier de la maison. Les dossiers lus dans le fichier de planches,
+    // eux, remplissent directement le champ quelques lignes plus haut — quand il y en a,
+    // le champ n'est pas vide et aucun raccourci n'est affiché, pour ne pas inviter à
+    // écraser ce que le fichier a fourni.
+    if (!inp.value){
+      const sug=document.createElement('div');
+      sug.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px';
+      const quoi=document.createElement('span');
+      quoi.style.cssText='font-size:.7rem;color:#888';
+      // Pas de « le champ est vide » ici : le message d'erreur le dit déjà quand il
+      // s'affiche, et le texte grisé le dit le reste du temps. Deux fois, on le relit.
+      quoi.textContent='Le dossier habituel, en un clic :';
+      sug.appendChild(quoi);
+      for (const p of [EXEMPLE_SRC]){
+        const b=document.createElement('button');
+        b.className='btn ghost'; b.dataset.src=p;
+        b.style.cssText='padding:4px 10px;font-size:.7rem;font-family:monospace';
+        b.textContent=p;
+        b.onclick=()=>{
+          PHOTO_SRC_DIR=p; inp.value=p;
+          idbSet('photoSrcDir', p).catch(()=>{});
+          // Le re-rendu refuse de reconstruire tant que le focus est dans l'encart — c'est
+          // voulu, pour ne pas effacer une saisie en cours. Mais le cas le plus courant est
+          // justement celui-là : le signalement a mis le focus dans le champ, puis on clique
+          // le raccourci. Sans ce blur, le champ se remplit et les raccourcis restent
+          // affichés, comme si le clic n'avait rien fait.
+          const actif=document.activeElement;
+          if (actif && actif.blur && box.contains(actif)) actif.blur();
+          renderPhotoFolders();
+        };
+        sug.appendChild(b);
+      }
+      wrap.appendChild(sug);
+    }
+    wrap.appendChild(hint);   // le paragraphe explicatif vient APRÈS le raccourci
     box.appendChild(wrap);
   }
   if (manquantes.length){
@@ -1479,12 +1558,7 @@ function renderPhotoFolders(){
     cmd.title="Affiche une commande à coller dans une fenêtre cmd. Rien n'est téléchargé, donc rien n'est bloqué par la sécurité Windows.";
     cmd.onclick=()=>{
       const c=buildCopyCommand(manquantes);
-      if (!c){
-        alert("Indique d'abord le dossier des photos sur le serveur, juste au-dessus du bouton.\n\n"
-          +"Exemple : \\\\10.10.101.52\\SMRC_photo");
-        const i=$('photoSrcDir'); if(i) i.focus();
-        return;
-      }
+      if (!c){ signalerDossierManquant(); return; }
       showCommandOverlay(c.texte, c.total);
     };
     const dl=document.createElement('button');
@@ -1493,7 +1567,7 @@ function renderPhotoFolders(){
     dl.title="Télécharge un .bat équivalent. Windows peut refuser de l'ouvrir : clic droit → Propriétés → cocher « Débloquer » → OK.";
     dl.onclick=()=>{
       const s=buildCopyScript(manquantes);
-      if (!s){ alert("Indique d'abord le dossier des photos sur le serveur, juste au-dessus du bouton."); return; }
+      if (!s){ signalerDossierManquant(); return; }
       showDownload(new Blob([s.texte],{type:'application/octet-stream'}),
         'copier-photos-planches.bat',
         'Script prêt — '+s.total+' photo(s). Si Windows refuse de l\'ouvrir : clic droit → Propriétés → Débloquer.');
