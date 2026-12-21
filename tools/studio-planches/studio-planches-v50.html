@@ -291,7 +291,7 @@
   <div class="formbox hidden" id="photoFolders" style="max-width:900px;margin:10px auto 0;padding:14px 18px"></div>
   <div class="pdfprog" id="pdfProg"></div>
   <div style="text-align:center"><button class="btn ghost hidden" id="cancelImport" style="padding:6px 18px;font-size:.75rem">✖ Interrompre l'import</button></div>
-  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide) — c'est la méthode à privilégier sur un partage réseau. À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Formats</b> : pour une même référence l'outil prend le <b>PSD</b>, sinon l'<b>EPS</b>, sinon le <b>PNG</b>, sinon le <b>JPEG</b> — c'est le fichier de production qui part chez InDesign, qui place un PSD avec ses calques et son détourage. La vignette, elle, vient d'un fichier voisin décodable ou de la miniature contenue dans le PSD ; un EPS seul n'a pas d'aperçu et le dit. <b>Plusieurs dossiers de photos</b> (un serveur en basse définition, un disque externe en HD) : « 🎯 Chercher les photos » mémorise chaque dossier désigné et le repropose d'un clic la session suivante, et demande alors s'il faut <b>compléter</b> les références sans photo ou <b>remplacer</b> celles déjà posées — c'est ce second choix qui repasse une planche entière en haute résolution sans la refaire. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
+  <p class="subhint">📚 <b>Base articles</b> : charge l'export complet de ta base (tous rayons) — stockage illimité, mémorisé entre sessions. Recharge le même export pour mettre les prix à jour → toute photo posée remplit automatiquement code, libellé et prix (mémorisé pour les prochaines sessions).<br><b>Photos</b> : « 🎯 Chercher les photos » va chercher directement, dans le dossier que tu désignes, <b>les seules photos de tes références</b> — c'est la méthode à privilégier, surtout sur un partage réseau. « 📁 Tout charger » fait lire au navigateur la liste complète du dossier : à garder pour le cas où la recherche ciblée ne trouve rien. Sur un navigateur qui ne sait pas faire la recherche ciblée, ce second bouton s'appelle « 📁 Dossier photos » et devient la méthode principale.<br>Fenêtre "dossier" = n'affiche QUE les dossiers (normal, clique "Sélectionner" même si ça semble vide). À l'inverse, <b>ne fais pas Ctrl+A dans "🖼 Quelques images"</b> : cette fenêtre affiche les miniatures de chaque photo et c'est leur rendu depuis le réseau qui fige le navigateur. Clic sur une photo = la remplacer. <b>Formats</b> : pour une même référence l'outil prend le <b>PSD</b>, sinon l'<b>EPS</b>, sinon le <b>PNG</b>, sinon le <b>JPEG</b> — c'est le fichier de production qui part chez InDesign, qui place un PSD avec ses calques et son détourage. La vignette, elle, vient d'un fichier voisin décodable ou de la miniature contenue dans le PSD ; un EPS seul n'a pas d'aperçu et le dit. <b>Plusieurs dossiers de photos</b> (un serveur en basse définition, un disque externe en HD) : « 🎯 Chercher les photos » mémorise chaque dossier désigné et le repropose d'un clic la session suivante, et demande alors s'il faut <b>compléter</b> les références sans photo ou <b>remplacer</b> celles déjà posées — c'est ce second choix qui repasse une planche entière en haute résolution sans la refaire. <b>Envoyer une photo dans un document</b> : bouton <b>⧉ Copier</b> en haut à gauche de la vignette, puis Ctrl+V dans Word, InDesign ou PowerPoint — c'est la méthode fiable. Le glisser-déposer fonctionne aussi vers les applications qui l'acceptent, mais il transmet la copie d'affichage ; pour de la pleine résolution, utilise « 🗂 Dossier prod HD » ou « 🧩 Fusion InDesign ». Codes, libellés, prix et titres de pages sont éditables directement (clic sur le texte).</p>
   <div id="planches"></div>
   <div id="worktable" class="hidden"></div>
 </div>
@@ -1262,6 +1262,16 @@ const COPY_DEST='%USERPROFILE%\\PHOTOS_PLANCHES';
 // fonctionne dépendait d'une colonne facultative, et un catalogue sans cette colonne
 // renvoyait l'utilisateur vers la fenêtre de sélection qui fait planter le navigateur.
 let PHOTO_SRC_DIR = '';
+// Le bouton d'import NE PORTE PAS LE MÊME NOM selon le navigateur (voir setupImportButtons) :
+// « 🎯 Chercher les photos » là où File System Access existe — Chrome, Edge — et
+// « 📁 Dossier photos » ailleurs, où le bouton « 📁 Tout charger » reprend ce nom.
+// Tout texte qui NOMME ce bouton doit donc le demander ici plutôt que l'écrire en dur :
+// trois d'entre eux envoyaient vers « 📁 Dossier photos », introuvable sous Chrome, où
+// ce bouton s'appelle « 📁 Tout charger ». Envoyer quelqu'un vers un bouton absent de son
+// écran, c'est lui faire croire que l'outil a perdu une fonction.
+function nomImport(){
+  return window.showDirectoryPicker ? '🎯 Chercher les photos' : '📁 Dossier photos';
+}
 // Le chemin du serveur photo de la maison. Il ne sert QUE d'exemple et de raccourci
 // proposé : il n'est jamais pris tout seul. Un chemin faux ne ferait pas d'erreur
 // visible — robocopy recopierait zéro fichier et la planche resterait vide — donc
@@ -1377,7 +1387,7 @@ function showCommandOverlay(cmd, nb){
     +'<b>1.</b> Clique « 📋 Copier la commande » ci-dessous.<br>'
     +'<b>2.</b> Touche <b>Windows + R</b>, tape <b>cmd</b>, Entrée.<br>'
     +'<b>3.</b> Dans la fenêtre noire, <b>clic droit</b> pour coller, puis <b>Entrée</b>.<br>'
-    +'<b>4.</b> Le dossier des photos s\'ouvre. Reviens ici, clique « 📁 Dossier photos » et sélectionne-le.'
+    +'<b>4.</b> Le dossier des photos s\'ouvre. Reviens ici, clique « '+nomImport()+' » et sélectionne-le.'
     +'</div>';
   // Sur un gros catalogue, la commande dépasse la longueur maximale d'une ligne Windows
   // et doit être découpée. Chaque morceau est alors présenté et copié SÉPARÉMENT :
@@ -1465,7 +1475,7 @@ function renderPhotoFolders(){
     +'<div style="font-size:.75rem;color:#666;margin:4px 0 10px">'
     +'Un dossier photo de plusieurs milliers de fichiers fait planter le navigateur au moment où il tente de les lister. '
     +'La commande ci-dessous copie <b>uniquement les '+manquantes.length+' photo(s) de tes planches</b> dans un dossier local, '
-    +'que tu sélectionnes ensuite avec « 📁 Dossier photos » en une seconde.</div>';
+    +'que tu sélectionnes ensuite avec « '+nomImport()+' » en une seconde.</div>';
   // Dossier source : indispensable quand le fichier source ne porte pas de colonne chemin.
   if (avecChemin < manquantes.length){
     const wrap=document.createElement('div');
@@ -5290,7 +5300,7 @@ $('makeCatalogue').addEventListener('click', ()=>{
   const avecPhoto=[...new Set(allCodes())].filter(c=>matchedFiles[c]||localBlobs[c]).length;
   if (!avecPhoto){
     alert("Aucune photo n'est chargée : le catalogue sortirait sans aucun visuel.\n\n"
-      +"Charge d'abord les photos (« 📁 Dossier photos »), puis reviens ici.");
+      +"Charge d'abord les photos (« "+nomImport()+" »), puis reviens ici.");
     return;
   }
   let ov=document.getElementById('catOverlay'); if(ov) ov.remove();

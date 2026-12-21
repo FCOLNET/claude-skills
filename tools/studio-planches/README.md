@@ -8,7 +8,7 @@ PDF / HTML / Excel / dossier prod HD.
 
 | Fichier | Rôle |
 |---|---|
-| `studio-planches-v49.html` | **version courante**, à utiliser |
+| `studio-planches-v50.html` | **version courante**, à utiliser |
 | `studio-planches-v11.html` | version d'origine, conservée comme référence |
 | `CHANGELOG.md` | ce qui a changé et pourquoi, version par version |
 | `test/` | vérifications automatisées (Chromium headless) |
@@ -33,14 +33,20 @@ l'historique git.
    « 📋 Copier les N photos en local » : le navigateur se fige à lister un dossier de
    plusieurs milliers de fichiers, il faut donc lui présenter un petit dossier local.
    Si le fichier de planches ne donne pas les chemins, indiquer une fois le dossier
-   source dans le champ prévu — il est mémorisé. Puis « 📁 Dossier photos ».
+   source dans le champ prévu — le texte grisé n'est qu'un exemple, et le dossier de la
+   maison se prend en un clic juste en dessous. Puis sélectionner le dossier local créé.
+   **Le bouton d'import change de nom selon le navigateur** : « 🎯 Chercher les photos »
+   là où la recherche ciblée existe (Chrome, Edge), où « 📁 Tout charger » devient le
+   recours ; « 📁 Dossier photos » ailleurs. Les textes de l'outil nomment toujours
+   celui qui est réellement à l'écran.
    **Plusieurs dossiers** (un serveur en basse définition, un disque externe en haute
    résolution) : « 🎯 Chercher les photos » mémorise chaque dossier désigné — nommé,
    marquable 💎 haute résolution, huit au plus — et le repropose d'un clic la session
    suivante, une autorisation suffisant à le rouvrir. Quand des photos sont déjà posées,
-   il demande s'il faut **compléter** les références sans photo ou **remplacer** celles
-   déjà posées : c'est ce second choix qui repasse une planche entière en haute
-   résolution sans la refaire.
+   le réglage **Automatique** décide avec la nature de la source : une source 💎 les
+   remplace — c'est le passage en haute résolution — une source ordinaire les conserve et
+   ne sert que les références encore vides. « Les garder » et « Les remplacer » restent
+   disponibles et gardent le dernier mot.
    **Formats** : pour une même référence l'outil retient le **PSD**, sinon l'**EPS**,
    sinon le **PNG**, sinon le **JPEG**. C'est ce fichier-là qui part dans le dossier prod
    HD et dans la fusion — InDesign place un PSD avec ses calques et son détourage. La
@@ -104,7 +110,7 @@ l'historique git.
 ```bash
 cd test
 npm i playwright-core
-node verif-v49.mjs ../studio-planches-v49.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
+node verif-v50.mjs ../studio-planches-v50.html node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js
 ```
 
 Chaque fichier `verif-*.mjs` couvre les correctifs de la version correspondante et

@@ -1,5 +1,38 @@
 # Studio Planches Contacts — journal des versions
 
+## V50 — l'outil n'envoie plus vers un bouton qui n'est pas à l'écran
+
+Signalé à l'usage : « il n'y a plus le *Dossier photos* dans l'outil ».
+
+Il n'avait pas disparu : il avait été **renommé**, et l'outil ne le disait nulle part.
+Depuis la V16, le bouton d'import change de nom selon le navigateur.
+
+| navigateur | bouton principal | second bouton |
+|---|---|---|
+| Chrome, Edge (recherche ciblée disponible) | **🎯 Chercher les photos** | 📁 Tout charger |
+| les autres | **📁 Dossier photos** | — |
+
+Le renommage est justifié : sur un partage réseau, la recherche ciblée va chercher les
+seules photos des références, là où le chargement complet fait lire au navigateur la
+liste entière du dossier — ce qui le fige. Ce qui ne l'était pas, c'est que **trois
+textes de l'outil continuaient de nommer « 📁 Dossier photos » en dur** : l'étape 4 de la
+fenêtre de commande, l'encart de récupération des photos, et le message « charge d'abord
+les photos ». Sous Chrome — le cas de tout le monde ici — ils envoyaient vers un bouton
+absent de l'écran.
+
+Ce n'est pas une coquille. Quelqu'un qui cherche un bouton qu'on lui nomme et ne le
+trouve pas en conclut que l'outil a perdu une fonction, et s'arrête là.
+
+Le nom du bouton se **demande** désormais (`nomImport()`) au lieu de s'écrire en dur, et
+un contrôle vérifie qu'aucun message ne recommence : seules trois lignes du fichier ont
+le droit de porter ce texte, et le contrôle les nomme une par une. La notice explique
+enfin à quoi sert chacun des deux boutons, et sous quel nom on les trouve.
+
+12 contrôles dédiés, qui lisent le texte **réellement affiché**, dans les deux
+navigateurs, en retirant puis en rendant `showDirectoryPicker`.
+
+Régression complète : 315 contrôles, 28 suites.
+
 ## V49 — « remplacer » ne veut pas dire la même chose selon la source
 
 Précision venue de l'usage : le serveur `\\10.10.101.52\SMRC_photo` ne contient pas la
