@@ -129,6 +129,21 @@
     max-height: 92vh; overflow: auto;
   }
   .modal h3 { margin: 0 0 4px; }
+  /* choix des articles d'une opération / d'un changement de prix */
+  .modal .sheet-ui.pick { display: flex; flex-direction: column; height: 92vh; overflow: hidden; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #pickFilter { width: 100%; margin: 10px 0 4px; }
+  .pickbar { align-items: center; gap: 4px; font-size: 13px; }
+  .pickbar .btn { padding: 6px 4px; font-size: 13.5px; }
+  #pickList { flex: 1; overflow: auto; border-top: 1px solid var(--line); margin-top: 4px; -webkit-overflow-scrolling: touch; }
+  .pk { display: flex; gap: 10px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .pk input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
+  .pk .grow small { display: block; color: var(--muted); font-size: 12px; }
+  .pk .pp { text-align: right; font-weight: 700; white-space: nowrap; }
+  .pk .pp s { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .pk .tag { margin-left: 4px; }
+  .pickfoot { margin-top: 10px; }
+  .opl .btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .opl .btns .btn { min-width: 104px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   .toast {
@@ -413,6 +428,24 @@
     <div class="err" id="gateErr"></div>
     <button class="btn block" id="gateBtn" type="submit">Entrer</button>
   </form>
+</div>
+
+<div class="modal hidden" id="pickModal">
+  <div class="sheet-ui pick">
+    <h3 id="pickTitle"></h3>
+    <div class="muted" id="pickHint" style="font-size:13px"></div>
+    <input type="search" id="pickFilter" placeholder="Filtrer : libellé, code, référence…" autocomplete="off">
+    <div class="row pickbar">
+      <button class="btn ghost" id="pickAll">Tout cocher</button>
+      <button class="btn ghost" id="pickNone">Tout décocher</button>
+      <span class="muted" id="pickCount" style="margin-left:auto"></span>
+    </div>
+    <div id="pickList"></div>
+    <div class="row pickfoot">
+      <button class="btn secondary grow" id="pickCancel">Annuler</button>
+      <button class="btn grow" id="pickOk">Ajouter</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal hidden" id="askModal">
@@ -1571,11 +1604,13 @@ function renderPromoOps() {
   const found = o => o.rows.filter(x => lookup(x.c)).length;
   const now = ops.filter(o => o.state === "now").length;
   box.innerHTML = `<details${box.querySelector("details[open]") ? " open" : ""}><summary>🏷 Promos : ${now} opération${now > 1 ? "s" : ""} en cours</summary>
-    <div class="opsBody"><p class="muted" style="font-size:13px;margin:6px 0">Ajoute d'un coup les articles d'une opération à la liste, sans les scanner.
+    <div class="opsBody"><p class="muted" style="font-size:13px;margin:6px 0">« Tout ajouter » met tous les articles de l'opération dans la liste ;
+      « Choisir… » pour cocher seulement ceux qui vous concernent.
       Pour une opération terminée : réimprime leurs étiquettes au prix normal.</p>
     ${ops.map(o => `<div class="opl"><div class="grow">Opération ${esc(o.op || "—")} · ${label[o.state]}
       <small>${o.state === "done" ? "fin le " + ymdTxt(o.d1) : "du " + ymdTxt(o.d0) + " au " + ymdTxt(o.d1)} · ${fmt(found(o))} article${found(o) > 1 ? "s" : ""}</small></div>
-      <button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? "Prix normal" : "Ajouter"}</button></div>`).join("")}
+      <div class="btns"><button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? "Prix normal" : "Tout ajouter"}</button>
+      <button class="btn secondary" data-op="${esc(o.op)}" data-pick="1">Choisir…</button></div></div>`).join("")}
   </div></details>`;
 }
 $("promoOps").addEventListener("click", e => {
@@ -1583,9 +1618,53 @@ $("promoOps").addEventListener("click", e => {
   const o = promoOps().find(x => x.op === b.dataset.op); if (!o) return;
   // ordre du fichier promo = ordre d'impression (premier ajouté = premier imprimé)
   // opération en cours ou à venir : prix de l'opération ; terminée : prix du jour (normal, ou autre promo en cours)
-  const miss = o.rows.filter(x => !codeLookup(x.c)).length;
-  addMany(o.rows.filter(x => codeLookup(x.c)).map(x => ({ a: codeLookup(x.c), price: o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 } })), miss);
+  const miss = o.rows.filter(x => !codeLookup(x.c)).length, seen = new Set();
+  const entries = o.rows.map(x => ({ a: codeLookup(x.c), price: o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 } }))
+    .filter(x => x.a && !seen.has(x.a) && seen.add(x.a));
+  if (b.dataset.pick) openPicker(`Opération ${o.op || "—"} · ${plural(entries.length, "article")}`,
+    o.state === "done" ? "Opération terminée : étiquettes au prix normal." : "Étiquettes au prix promo, prix normal barré.", entries);
+  else addMany(entries, miss);
 });
+
+/* ---------- Choix article par article (cases à cocher) ---------- */
+let PICK = null;   // { entries, done }
+function openPicker(title, hint, entries, done = null) {
+  const inList = new Set(LIST.map(x => x.key));
+  PICK = { entries, done };
+  $("pickTitle").textContent = title; $("pickHint").textContent = hint; $("pickFilter").value = "";
+  $("pickList").innerHTML = entries.map((e, i) => {
+    const lp = e.price || labelPrice(e.a), dup = inList.has(keyOf(e.a));
+    return `<label class="pk" data-i="${i}" data-s="${esc(norm(e.a.code + " " + e.a.lib + " " + (e.a.lib2 || "") + " " + (e.a.ref || "") + " " + e.a.ean))}">
+      <input type="checkbox"><div class="grow">${esc(e.a.lib)}${dup ? '<span class="tag">déjà dans la liste</span>' : ""}
+      <small>${esc(e.a.code)}${e.a.ref ? " · réf. " + esc(e.a.ref) : ""}</small></div>
+      <div class="pp">${lp.old ? `<s>${fmt(lp.old)}</s>` : ""}${lp.big != null ? fmt(lp.big) : "?"}</div></label>`;
+  }).join("");
+  pickCount(); $("pickModal").classList.remove("hidden"); $("pickList").scrollTop = 0;
+}
+function pickCount() {
+  const n = $("pickList").querySelectorAll("input:checked").length;
+  $("pickCount").textContent = `${fmt(n)} / ${fmt(PICK.entries.length)}`;
+  $("pickOk").textContent = n ? `Ajouter ${fmt(n)} article${n > 1 ? "s" : ""}` : "Ajouter";
+  $("pickOk").disabled = !n;
+}
+$("pickList").addEventListener("change", pickCount);
+$("pickFilter").addEventListener("input", () => {
+  const w = norm($("pickFilter").value).split(/\s+/).filter(Boolean);
+  $("pickList").querySelectorAll(".pk").forEach(el => el.classList.toggle("hidden", !w.every(x => el.dataset.s.includes(x))));
+});
+const pickSet = v => { $("pickList").querySelectorAll(".pk:not(.hidden) input").forEach(c => c.checked = v); pickCount(); };
+$("pickAll").onclick = () => pickSet(true);
+$("pickNone").onclick = () => pickSet(false);
+const closePicker = () => { $("pickModal").classList.add("hidden"); PICK = null; };
+$("pickCancel").onclick = closePicker;
+$("pickModal").addEventListener("click", e => { if (e.target.id === "pickModal") closePicker(); });
+$("pickOk").onclick = async () => {
+  const sel = [...$("pickList").querySelectorAll(".pk")].filter(el => el.querySelector("input").checked).map(el => PICK.entries[+el.dataset.i]);
+  const done = PICK.done; closePicker();
+  if (!sel.length) return;
+  addMany(sel);
+  if (done) { await done(sel); renderList(); }
+};
 function addMany(entries, miss = 0) {    // [{ a, price }] : ajoute à la liste ; déjà listé → prix mis à jour
   let added = 0, dup = 0;
   for (const { a, price } of entries) {
@@ -1678,7 +1757,8 @@ function renderTodo() {
     l.slice(0, 300).map(x => `<div>${esc(x.a.code)} · ${esc(x.a.lib)} : ${x.k === "new" ? "nouvel article" : (x.b != null ? fmt(x.b) : "?") + " → "}` +
       `<b>${x.lp.big != null ? fmt(x.lp.big) : "?"}</b>${x.lp.old ? ` (barré ${fmt(x.lp.old)})` : ""}</div>`).join("") +
     (l.length > 300 ? `<div>… et ${fmt(l.length - 300)} autres</div>` : "") + `</details>`;
-  const btn = (k, l) => { const n = left(l); return n ? `<button class="btn" data-todo="${k}">Ajouter</button>` : `<button class="btn" disabled>✓ Dans la liste</button>`; };
+  const btn = (k, l) => { const n = left(l); return n ? `<div class="btns"><button class="btn" data-todo="${k}">Tout ajouter</button>
+    <button class="btn secondary" data-todo="${k}" data-pick="1">Choisir…</button></div>` : `<button class="btn" disabled>✓ Dans la liste</button>`; };
   const rows = [];
   const upd = CHANGES ? new Date(CHANGES.upd).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "";
   if (prix.length) rows.push(`<div class="opl"><div class="grow">Mise à jour du ${upd} : ${plural(prix.length, "prix changé")}
@@ -1704,7 +1784,13 @@ $("todoCard").addEventListener("click", async e => {
   const l = TODO[k]; if (!l) return;
   const D = k[0] === "d" ? +k.slice(1) : 0;
   // jour à venir : étiquettes au prix de ce jour-là ; sinon prix du jour
-  addMany(l.map(x => ({ a: x.a, price: D ? x.lp : null })));
+  const entries = l.map(x => ({ a: x.a, price: D ? x.lp : null, x }));
+  if (b.dataset.pick) {
+    const title = D ? `${dayName(D)} · ${plural(l.length, "article")}` : k === "new" ? plural(l.length, "nouvel article").replace("nouvels", "nouveaux") : plural(l.length, "prix changé");
+    openPicker(title, D ? "Étiquettes au prix de ce jour-là." : "Étiquettes au nouveau prix.", entries, D ? null : sel => dropChanges(sel.map(e => e.x)));
+    return;
+  }
+  addMany(entries);
   if (!D) await dropChanges(l);
   renderList();
 });

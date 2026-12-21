@@ -84,6 +84,9 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   d'articles qui entrent en promo / reviennent au prix normal / changent de promo. « Ajouter » met les étiquettes
   au prix de ce jour-là (impression la veille, pose le matin).
 - Chaque ligne a « voir la liste » (code, libellé, ancien → nouveau prix, 300 lignes au plus).
+- « Tout ajouter » ou « Choisir… » sur chaque ligne et chaque opération promo : fenêtre à cases à cocher (filtre par
+  libellé, code, référence, EAN ; tout cocher / décocher sur les lignes filtrées ; « déjà dans la liste » signalé).
+  Seuls les articles cochés d'une mise à jour sortent des « prix changés ».
 
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
