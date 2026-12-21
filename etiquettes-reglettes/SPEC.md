@@ -100,13 +100,14 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   bouton « Fichier » : CSV (partage du téléphone, sinon téléchargement). Après l'envoi, proposition de vider la liste.
 
 ## Stocks par magasin
-- Source : export superviseur (`art_superviseur.CSV`), colonnes `code`, `site0` (entrepôt), `site1` à `site6` (les 6 magasins).
+- Source : export superviseur (`art_superviseur.CSV`), colonnes `code`, `site0` (entrepôt), `site1` à `site7` (magasins :
+  1 Alma, 2 Ducos, 3 Conception, 4 MotorPool, 5 Apogoti, 6 Qlatin, 7 Gallieni ; `site7` facultatif).
   Chargé dans Articles › « Mon magasin et les stocks », ou automatiquement si le fichier articles contient ces colonnes.
   `article.CSV` (table article) n'a pas de stock.
 - Date du stock = date de modification du fichier ; toujours affichée (« stock théorique au … : il a pu bouger depuis »),
   en rouge au-delà de 36 h. Stocks négatifs affichés à 0.
-- Magasin de l'appareil (`er_store`) choisi une fois ; noms des sites modifiables par la direction (`er_sites`), diffusés.
-- Les stocks voyagent dans la base chiffrée (bundle `stock` : name, date, names, rows `[code, s0…s6]`, articles sans stock omis).
+- Magasin de l'appareil (`er_store`) choisi une fois ; noms des sites modifiables par la direction (`er_sites2`), diffusés.
+- Les stocks voyagent dans la base chiffrée (bundle `stock` : name, date, names, rows `[code, s0…s7]`, articles sans stock omis).
 
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).

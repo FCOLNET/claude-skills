@@ -352,7 +352,7 @@
         📦 Charger le fichier stocks (export superviseur)
         <input type="file" id="stockInput" accept=".csv,.txt,.xls,text/csv,application/vnd.ms-excel" class="hidden">
       </label>
-      <p class="muted">Colonnes lues : code et site0 à site6 (site0 = entrepôt, site1 à site6 = magasins). Le stock affiché est
+      <p class="muted">Colonnes lues : code et site0 à site7 (site0 = entrepôt, site1 à site7 = magasins). Le stock affiché est
         théorique, à la date du fichier : l'appli l'indique toujours. Le fichier articles superviseur, s'il contient ces colonnes,
         met aussi les stocks à jour.</p>
       <details><summary class="muted" style="cursor:pointer">Noms des magasins</summary>
@@ -2751,20 +2751,21 @@ $("listImport").addEventListener("change", async e => {
    Stock théorique à la date du fichier : toujours affiché avec cette date.
    ===================================================================== */
 let STOCK = { meta: null, by: new Map() };
-const SITE_DEF = ["Entrepôt", "Magasin 1", "Magasin 2", "Magasin 3", "Magasin 4", "Magasin 5", "Magasin 6"];
-let SITES = LS.get("er_sites", SITE_DEF);
+const SITE_DEF = ["Entrepôt", "Alma", "Ducos", "Conception", "MotorPool", "Apogoti", "Qlatin", "Gallieni"];
+const SHOPS = [1, 2, 3, 4, 5, 6, 7];                 // site1…site7 = magasins, site0 = entrepôt
+let SITES = SITE_DEF.map((d, i) => LS.get("er_sites2", SITE_DEF)[i] || d);
 let STORE = +LS.get("er_store", 0) || 0;            // magasin de cet appareil (1…6), 0 = pas choisi
 const siteName = i => (SITES[i] || SITE_DEF[i]);
 function setStock(rows, meta, names) {
   STOCK = { meta: meta || null, by: new Map((rows || []).map(r => [pKey(r[0]), r.slice(1)])) };
-  if (names && names.length === 7) { SITES = names; LS.set("er_sites", SITES); }
+  if (Array.isArray(names) && names.length >= SITE_DEF.length) { SITES = SITE_DEF.map((d, i) => names[i] || d); LS.set("er_sites2", SITES); }
   renderStockStatus();
 }
 async function saveStock() { try { await idb.set("stock", { meta: STOCK.meta, rows: [...STOCK.by].map(([k, s]) => [k, ...s]) }); } catch {} }
 function stockFromTable(headers, rows) {         // → [[code, s0…s6]] (lignes sans stock nulle part écartées)
   const h = headers.map(x => String(x).trim().toLowerCase());
-  const iC = h.indexOf("code"), iS = [0, 1, 2, 3, 4, 5, 6].map(i => h.indexOf("site" + i));
-  if (iC < 0 || iS.slice(1).some(i => i < 0)) return null;
+  const iC = h.indexOf("code"), iS = [0, ...SHOPS].map(i => h.indexOf("site" + i));
+  if (iC < 0 || iS.slice(1, 7).some(i => i < 0)) return null;   // site7 facultatif
   const out = [];
   for (const r of rows) {
     const c = String(r[iC] ?? "").trim(); if (!c) continue;
@@ -2778,7 +2779,7 @@ function renderStockStatus() {
   const el = $("stockStatus"); if (!el) return;
   el.innerHTML = STOCK.meta ? `<b>${esc(STOCK.meta.name)}</b><br>Stock théorique au ${dateTxt(STOCK.meta.date)} · ${fmt(STOCK.by.size)} articles en stock`
     : "Aucun stock chargé.";
-  $("storeSel").innerHTML = `<option value="0">— choisir —</option>` + [1, 2, 3, 4, 5, 6].map(i => `<option value="${i}" ${i === STORE ? "selected" : ""}>${esc(siteName(i))}</option>`).join("");
+  $("storeSel").innerHTML = `<option value="0">— choisir —</option>` + SHOPS.map(i => `<option value="${i}" ${i === STORE ? "selected" : ""}>${esc(siteName(i))}</option>`).join("");
   $("siteNames").innerHTML = SITES.map((n, i) => `<tr><td>${i ? "site" + i : "site0 (entrepôt)"}</td><td><input type="text" data-site="${i}" value="${esc(n)}" style="width:100%"></td></tr>`).join("");
 }
 async function loadStockRows(headers, rows, name, date) {
@@ -2792,7 +2793,7 @@ $("stockInput").addEventListener("change", async e => {
     const buf = new Uint8Array(await file.arrayBuffer());
     const rows = buf[0] === 0xD0 && buf[1] === 0xCF ? readXls(buf) : parseCsv(decodeFile(buf)).rows;
     if (!(await loadStockRows(rows[0] || [], rows.slice(1), file.name, file.lastModified))) {
-      toast("Ce fichier n'a pas les colonnes de stock attendues (code, site0 à site6)", 5000); return; }
+      toast("Ce fichier n'a pas les colonnes de stock attendues (code, site0 à site7)", 5000); return; }
     if (CUR_META) { CUR_META.rev = Date.now(); try { await idb.set("meta", CUR_META); } catch {} }
     toast(`Stocks chargés : ${fmt(STOCK.by.size)} articles en stock`);
   } catch (err) { toast("Fichier stock illisible : " + err.message, 5000); }
@@ -2800,13 +2801,13 @@ $("stockInput").addEventListener("change", async e => {
 $("storeSel").addEventListener("change", () => { STORE = +$("storeSel").value; LS.set("er_store", STORE); toast(STORE ? "Magasin : " + siteName(STORE) : "Magasin non choisi"); });
 $("siteNames").addEventListener("change", e => {
   const i = e.target.dataset.site; if (i == null) return;
-  SITES = SITES.slice(); SITES[+i] = e.target.value.trim() || SITE_DEF[+i]; LS.set("er_sites", SITES); renderStockStatus();
+  SITES = SITES.slice(); SITES[+i] = e.target.value.trim() || SITE_DEF[+i]; LS.set("er_sites2", SITES); renderStockStatus();
 });
-const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? [0, 0, 0, 0, 0, 0, 0] : null);
+const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? SITE_DEF.map(() => 0) : null);
 function stockHtml(a) {
   const s = stockOf(a); if (!s) return "";
-  const v = i => Math.max(0, s[i]);
-  const others = [1, 2, 3, 4, 5, 6].filter(i => i !== STORE).map(i => `${esc(siteName(i))} <b>${fmt(v(i))}</b>`).join(" · ");
+  const v = i => Math.max(0, s[i] || 0);
+  const others = SHOPS.filter(i => i !== STORE).map(i => `${esc(siteName(i))} <b>${fmt(v(i))}</b>`).join(" · ");
   const old = Date.now() - STOCK.meta.date > 36 * 3600e3;
   return `<div class="stockbox">
     ${STORE ? `<div class="me">📦 Stock ${esc(siteName(STORE))} : <b>${fmt(v(STORE))}</b></div>` : ""}
@@ -2913,7 +2914,7 @@ function showOther(a, r) {
 /* ---------- Listes ruptures / casse : affichage, envoi par mail ---------- */
 function renderOther(m) {
   const L = OL[m];
-  const st = a => { const s = stockOf(a); return s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE]))}` : ""; };
+  const st = a => { const s = stockOf(a); return s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE] || 0))}` : ""; };
   $("otherCard").innerHTML = L.length ? L.map(x => `
     <div class="item" data-oid="${x.id}">
       <div class="info"><div class="lib">${esc(x.lib)}</div>
@@ -2973,7 +2974,7 @@ function mailReport(m) {
   if (m === "rupt") {
     subject = `Ruptures ${shop} – ${when} – ${plural(L.length, "article")}`;
     lines.push(`Ruptures relevées en rayon – ${shop} – ${when}`, `${plural(L.length, "article")}.`);
-    const st = x => { const s = stockOf(x); return s ? Math.max(0, s[STORE]) : null; };
+    const st = x => { const s = stockOf(x); return s ? Math.max(0, s[STORE] || 0) : null; };
     if (STOCK.meta) {
       lines.push(`Stock théorique au ${dateTxt(STOCK.meta.date)} (il a pu bouger depuis).`, "");
       const res = L.filter(x => st(x) > 0), zero = L.filter(x => !(st(x) > 0));
@@ -2997,7 +2998,7 @@ function mailReport(m) {
     : ["code", "ean", "libelle", "ref_fournisseur", "quantite", "prix_vente", "valeur", "motif", "magasin", "date"];
   const q = s => '"' + String(s ?? "").replace(/"/g, '""') + '"';
   const csv = [csvHead.join(";")].concat(L.map(x => (m === "rupt"
-    ? [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, (() => { const s = stockOf(x); return s ? Math.max(0, s[STORE]) : ""; })(), q(shop), q(when)]
+    ? [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, (() => { const s = stockOf(x); return s ? Math.max(0, s[STORE] || 0) : ""; })(), q(shop), q(when)]
     : [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, x.prix ?? "", (x.prix || 0) * x.qty, q(x.motif), q(shop), q(when)]).join(";"))).join("\r\n");
   return { subject, text: lines.join("\n"), csv };
 }
