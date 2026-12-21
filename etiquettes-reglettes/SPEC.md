@@ -1,8 +1,20 @@
-# Étiquettes réglettes manquantes – spécification du format
+# Hibiscan (ex « Étiquettes manquantes ») – spécification
 
 ## Besoin
 Les équipes scannent en rayon les produits dont l'étiquette prix manque. L'outil
 édite ensuite les étiquettes réglettes correspondantes sur des feuilles A4.
+
+## Nom et identité
+L'outil ne fait plus que des étiquettes (ruptures, casse, consultation des stocks) : il s'appelle
+**Hibiscan** (hibiscus du logo NPC + scan). Petite phrase : « Bien étiqueté, vite acheté ! ».
+- Icône (`app/icon.svg`, PNG 180/192/512) : fond blanc, hibiscus rouge penché dans un viseur
+  aux coins multicolores (rouge, orange, jaune, vert), trait laser rouge et petites étincelles.
+- En-tête : fond blanc, filet rouge en bas, icône, « Hibiscan » en rouge (#e0301e), phrase en orange.
+- Écran du code d'accès : logo NPC, « Hibiscan » et la petite phrase.
+- L'adresse etiquettes-npc.fcolnet.workers.dev et le nom du fichier local
+  `etiquettes-manquantes.html` ne changent pas (habitudes et liens existants).
+- Sur iPhone, le nom sous l'icône de l'écran d'accueil ne change pas tout seul : supprimer
+  l'icône et la rajouter (Partager › Sur l'écran d'accueil).
 
 ## Format physique : planche A4 prédécoupée (mesurée en magasin)
 | Élément | Valeur |
