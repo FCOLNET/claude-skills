@@ -128,6 +128,21 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   Depuis le mode Consulter : « Voir les stocks de tous les magasins ».
 - Les stocks voyagent dans la base chiffrée (bundle `stock` : name, date, names, rows `[code, s0…s7]`, articles sans stock omis).
 
+### Étiquettes et stock du magasin
+- Magasin choisi et stocks chargés : chaque article du choix (« Choisir… ») et de la liste d'étiquettes affiche
+  « stock N » (vert si > 0, gris sinon).
+- Cartes Promos et « Étiquettes à refaire » : le bouton principal devient « Ajouter les N en stock » et ne prend que
+  les articles en stock dans le magasin (stock théorique > 0) ; le toast indique combien sont laissés de côté.
+  « Choisir… » ouvre la liste avec la case « Seulement les articles en stock à … » cochée (décochable).
+- Liste d'étiquettes : bandeau « N articles sans stock à … » avec « Les retirer ».
+- Sans magasin choisi ou sans stock chargé : comportement d'avant (« Tout ajouter »).
+
+### iPhone : impression et PDF
+- Sur iPhone, ni le téléchargement d'un fichier ni `window.print()` ne marchent de façon fiable (surtout depuis
+  l'icône de l'écran d'accueil). Le bouton « 🖨 Imprimer / PDF » prépare le PDF puis propose « Ouvrir » : le menu
+  Partager de l'iPhone s'ouvre (Imprimer, Enregistrer dans Fichiers, Mail). Le bouton « Imprimer » du navigateur
+  est masqué. Même chemin pour tous les fichiers (CSV, feuille de calage). Android et PC : inchangés.
+
 ## Application mobile (`app/`)
 - **Articles** : chargement du CSV articles superviseur (séparateur `;` `,` ou tabulation, UTF-8 ou Windows-1252 détectés).
   Les colonnes sont devinées puis confirmées une fois ; le choix est mémorisé. Prix promo inférieur au prix de vente :

@@ -146,6 +146,11 @@
   .pk .pp { text-align: right; font-weight: 700; white-space: nowrap; }
   .pk .pp s { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
   .pk .tag { margin-left: 4px; }
+  .stk1 { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 6px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+  .stk1.y { background: #e3f3e6; color: #1f7a3d; } .stk1.n { background: #eee; color: #8a8a8a; }
+  #pickStockRow { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 8px 0 2px; }
+  #pickStockRow input { width: 20px; height: 20px; accent-color: var(--brand); }
+  .nostock { background: #fff8e1; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
   .pickfoot { margin-top: 10px; }
   .opl .btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
   .opl .btns .btn { min-width: 104px; }
@@ -512,6 +517,7 @@
     <h3 id="pickTitle"></h3>
     <div class="muted" id="pickHint" style="font-size:13px"></div>
     <input type="search" id="pickFilter" placeholder="Filtrer : libellé, code, référence…" autocomplete="off">
+    <label id="pickStockRow" class="hidden"><input type="checkbox" id="pickStock"><span id="pickStockTxt"></span></label>
     <div class="row pickbar">
       <button class="btn ghost" id="pickAll">Tout cocher</button>
       <button class="btn ghost" id="pickNone">Tout décocher</button>
@@ -1684,14 +1690,19 @@ function renderPromoOps() {
   if (!ops.length) return;
   const label = { now: "en cours", future: "à venir", done: "terminée" };
   const found = o => o.rows.filter(x => lookup(x.c)).length;
+  const avail = o => o.rows.filter(x => { const a = codeLookup(x.c); return a && inStock(a); }).length;
+  const shop = stockOK() ? esc(siteName(STORE)) : "";
   const now = ops.filter(o => o.state === "now").length;
   box.innerHTML = `<details${box.querySelector("details[open]") ? " open" : ""}><summary>🏷 Promos : ${now} opération${now > 1 ? "s" : ""} en cours</summary>
-    <div class="opsBody"><p class="muted" style="font-size:13px;margin:6px 0">« Tout ajouter » met tous les articles de l'opération dans la liste ;
-      « Choisir… » pour cocher seulement ceux qui vous concernent.
+    <div class="opsBody"><p class="muted" style="font-size:13px;margin:6px 0">${stockOK()
+      ? `« Ajouter les … en stock » ne prend que les articles <b>en stock à ${shop}</b> (stock théorique du ${dateTxt(STOCK.meta.date)}) ;`
+      : `« Tout ajouter » met tous les articles de l'opération dans la liste (choisissez votre magasin dans l'onglet Articles pour ne prendre que ceux en stock) ;`}
+      « Choisir… » pour cocher article par article, avec le stock de chacun.
       Pour une opération terminée : réimprime leurs étiquettes au prix normal.</p>
     ${ops.map(o => `<div class="opl"><div class="grow">Opération ${esc(o.op || "—")} · ${label[o.state]}
-      <small>${o.state === "done" ? "fin le " + ymdTxt(o.d1) : "du " + ymdTxt(o.d0) + " au " + ymdTxt(o.d1)} · ${fmt(found(o))} article${found(o) > 1 ? "s" : ""}</small></div>
-      <div class="btns"><button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? "Prix normal" : "Tout ajouter"}</button>
+      <small>${o.state === "done" ? "fin le " + ymdTxt(o.d1) : "du " + ymdTxt(o.d0) + " au " + ymdTxt(o.d1)} · ${fmt(found(o))} article${found(o) > 1 ? "s" : ""}${stockOK() ? ` · <b>${fmt(avail(o))} en stock</b>` : ""}</small></div>
+      <div class="btns">${stockOK() && !avail(o) ? `<button class="btn secondary" disabled>Aucun en stock</button>`
+        : `<button class="btn ${o.state === "done" ? "secondary" : ""}" data-op="${esc(o.op)}">${o.state === "done" ? (stockOK() ? `Prix normal (${fmt(avail(o))})` : "Prix normal") : (stockOK() ? `Ajouter les ${fmt(avail(o))} en stock` : "Tout ajouter")}</button>`}
       <button class="btn secondary" data-op="${esc(o.op)}" data-pick="1">Choisir…</button></div></div>`).join("")}
   </div></details>`;
 }
@@ -1703,9 +1714,10 @@ $("promoOps").addEventListener("click", e => {
   const miss = o.rows.filter(x => !codeLookup(x.c)).length, seen = new Set();
   const entries = o.rows.map(x => ({ a: codeLookup(x.c), price: o.state === "done" ? null : { big: x.p, old: x.n, op: x.op, end: x.d1 } }))
     .filter(x => x.a && !seen.has(x.a) && seen.add(x.a));
+  const out = entries.filter(x => !inStock(x.a)).length;
   if (b.dataset.pick) openPicker(`Opération ${o.op || "—"} · ${plural(entries.length, "article")}`,
     o.state === "done" ? "Opération terminée : étiquettes au prix normal." : "Étiquettes au prix promo, prix normal barré.", entries);
-  else addMany(entries, miss);
+  else addMany(entries.filter(x => inStock(x.a)), miss, out);
 });
 
 /* ---------- Choix article par article (cases à cocher) ---------- */
@@ -1716,24 +1728,31 @@ function openPicker(title, hint, entries, done = null) {
   $("pickTitle").textContent = title; $("pickHint").textContent = hint; $("pickFilter").value = "";
   $("pickList").innerHTML = entries.map((e, i) => {
     const lp = e.price || labelPrice(e.a), dup = inList.has(keyOf(e.a));
-    return `<label class="pk" data-i="${i}" data-s="${esc(norm(e.a.code + " " + e.a.lib + " " + (e.a.lib2 || "") + " " + (e.a.ref || "") + " " + e.a.ean))}">
-      <input type="checkbox"><div class="grow">${esc(e.a.lib)}${dup ? '<span class="tag">déjà dans la liste</span>' : ""}
+    return `<label class="pk" data-i="${i}" data-in="${inStock(e.a) ? 1 : 0}" data-s="${esc(norm(e.a.code + " " + e.a.lib + " " + (e.a.lib2 || "") + " " + (e.a.ref || "") + " " + e.a.ean))}">
+      <input type="checkbox"><div class="grow">${esc(e.a.lib)}${stockTag(e.a)}${dup ? '<span class="tag">déjà dans la liste</span>' : ""}
       <small>${esc(e.a.code)}${e.a.ref ? " · réf. " + esc(e.a.ref) : ""}</small></div>
       <div class="pp">${lp.old ? `<s>${fmt(lp.old)}</s>` : ""}${lp.big != null ? fmt(lp.big) : "?"}</div></label>`;
   }).join("");
-  pickCount(); $("pickModal").classList.remove("hidden"); $("pickList").scrollTop = 0;
+  const nIn = entries.filter(e => inStock(e.a)).length;
+  $("pickStockRow").classList.toggle("hidden", !stockOK());
+  $("pickStock").checked = stockOK() && nIn > 0;
+  if (stockOK()) $("pickStockTxt").innerHTML = `Seulement les articles en stock à ${esc(siteName(STORE))} (${fmt(nIn)} sur ${fmt(entries.length)})`;
+  pickFilter(); $("pickModal").classList.remove("hidden"); $("pickList").scrollTop = 0;
+}
+function pickFilter() {
+  const w = norm($("pickFilter").value).split(/\s+/).filter(Boolean), only = stockOK() && $("pickStock").checked;
+  $("pickList").querySelectorAll(".pk").forEach(el => el.classList.toggle("hidden", !w.every(x => el.dataset.s.includes(x)) || (only && el.dataset.in !== "1")));
+  pickCount();
 }
 function pickCount() {
-  const n = $("pickList").querySelectorAll("input:checked").length;
+  const n = $("pickList").querySelectorAll(".pk:not(.hidden) input:checked").length;
   $("pickCount").textContent = `${fmt(n)} / ${fmt(PICK.entries.length)}`;
   $("pickOk").textContent = n ? `Ajouter ${fmt(n)} article${n > 1 ? "s" : ""}` : "Ajouter";
   $("pickOk").disabled = !n;
 }
 $("pickList").addEventListener("change", pickCount);
-$("pickFilter").addEventListener("input", () => {
-  const w = norm($("pickFilter").value).split(/\s+/).filter(Boolean);
-  $("pickList").querySelectorAll(".pk").forEach(el => el.classList.toggle("hidden", !w.every(x => el.dataset.s.includes(x))));
-});
+$("pickFilter").addEventListener("input", pickFilter);
+$("pickStock").addEventListener("change", pickFilter);
 const pickSet = v => { $("pickList").querySelectorAll(".pk:not(.hidden) input").forEach(c => c.checked = v); pickCount(); };
 $("pickAll").onclick = () => pickSet(true);
 $("pickNone").onclick = () => pickSet(false);
@@ -1741,13 +1760,13 @@ const closePicker = () => { $("pickModal").classList.add("hidden"); PICK = null;
 $("pickCancel").onclick = closePicker;
 $("pickModal").addEventListener("click", e => { if (e.target.id === "pickModal") closePicker(); });
 $("pickOk").onclick = async () => {
-  const sel = [...$("pickList").querySelectorAll(".pk")].filter(el => el.querySelector("input").checked).map(el => PICK.entries[+el.dataset.i]);
+  const sel = [...$("pickList").querySelectorAll(".pk:not(.hidden)")].filter(el => el.querySelector("input").checked).map(el => PICK.entries[+el.dataset.i]);
   const done = PICK.done; closePicker();
   if (!sel.length) return;
   addMany(sel);
   if (done) { await done(sel); renderList(); }
 };
-function addMany(entries, miss = 0) {    // [{ a, price }] : ajoute à la liste ; déjà listé → prix mis à jour
+function addMany(entries, miss = 0, out = 0) {    // [{ a, price }] : ajoute à la liste ; déjà listé → prix mis à jour
   let added = 0, dup = 0;
   for (const { a, price } of entries) {
     const r = addToList(a, 1, false, price);
@@ -1759,7 +1778,8 @@ function addMany(entries, miss = 0) {    // [{ a, price }] : ajoute à la liste 
   }
   saveList(); renderList();
   toast(`${fmt(added)} article${added > 1 ? "s" : ""} ajouté${added > 1 ? "s" : ""}` + (dup ? ` · ${dup} déjà dans la liste (prix mis à jour)` : "") +
-    (miss ? ` · ${miss} absent${miss > 1 ? "s" : ""} du fichier articles` : ""), 4000);
+    (out ? ` · ${fmt(out)} sans stock à ${siteName(STORE)} laissé${out > 1 ? "s" : ""} de côté` : "") +
+    (miss ? ` · ${miss} absent${miss > 1 ? "s" : ""} du fichier articles` : ""), 4500);
 }
 
 /* ---------- Étiquettes à refaire : prix changés par une mise à jour, et changements de prix datés (promos) ---------- */
@@ -1835,11 +1855,13 @@ function renderTodo() {
   const days = PROMOS.length ? priceDays().map(D => ({ D, l: dayChanges(D) })).filter(x => x.l.length) : [];
   TODO = { prix, new: neu }; days.forEach(x => TODO["d" + x.D] = x.l);
   const inList = new Set(LIST.map(x => x.key)), left = l => l.filter(x => !inList.has(keyOf(x.a))).length;
+  const leftIn = l => l.filter(x => !inList.has(keyOf(x.a)) && inStock(x.a)).length;
   const detail = (k, l) => `<details data-k="${k}"${open.has(k) ? " open" : ""}><summary>voir la liste</summary>` +
     l.slice(0, 300).map(x => `<div>${esc(x.a.code)} · ${esc(x.a.lib)} : ${x.k === "new" ? "nouvel article" : (x.b != null ? fmt(x.b) : "?") + " → "}` +
       `<b>${x.lp.big != null ? fmt(x.lp.big) : "?"}</b>${x.lp.old ? ` (barré ${fmt(x.lp.old)})` : ""}</div>`).join("") +
     (l.length > 300 ? `<div>… et ${fmt(l.length - 300)} autres</div>` : "") + `</details>`;
-  const btn = (k, l) => { const n = left(l); return n ? `<div class="btns"><button class="btn" data-todo="${k}">Tout ajouter</button>
+  const btn = (k, l) => { const n = left(l), m = leftIn(l); return n ? `<div class="btns">${!stockOK() ? `<button class="btn" data-todo="${k}">Tout ajouter</button>`
+    : m ? `<button class="btn" data-todo="${k}">Ajouter les ${fmt(m)} en stock</button>` : `<button class="btn secondary" disabled>Aucun en stock</button>`}
     <button class="btn secondary" data-todo="${k}" data-pick="1">Choisir…</button></div>` : `<button class="btn" disabled>✓ Dans la liste</button>`; };
   const rows = [];
   const upd = CHANGES ? new Date(CHANGES.upd).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "";
@@ -1872,7 +1894,7 @@ $("todoCard").addEventListener("click", async e => {
     openPicker(title, D ? "Étiquettes au prix de ce jour-là." : "Étiquettes au nouveau prix.", entries, D ? null : sel => dropChanges(sel.map(e => e.x)));
     return;
   }
-  addMany(entries);
+  addMany(entries.filter(x => inStock(x.a)), 0, entries.filter(x => !inStock(x.a)).length);
   if (!D) await dropChanges(l);
   renderList();
 });
@@ -1896,14 +1918,15 @@ function renderList() {
   $("listCard").innerHTML = LIST.map(x => `
     <div class="item" data-id="${x.id}">
       <div class="info" data-act="edit">
-        <div class="lib">${esc(x.lib.replace("\n", " "))}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}${x.promoOp ? '<span class="tag">promo</span>' : ""}</div>
+        <div class="lib">${esc(x.lib.replace("\n", " "))}${x.code ? stockTag(x) : ""}${x.manual ? '<span class="tag">saisie</span>' : ""}${x.prix == null ? '<span class="tag">sans prix</span>' : ""}${x.promoOp ? '<span class="tag">promo</span>' : ""}</div>
         <div class="meta">${x.ean ? "EAN " + esc(x.ean) : "pas d'EAN"}${x.code ? " · code " + esc(x.code) : ""}${x.ref ? " · réf. " + esc(x.ref) : ""}${x.um ? " · " + esc(x.um.t) + " → " + esc(umText(x)) : ""}</div>
       </div>
       <div class="p">${x.old ? `<span class="old" style="text-decoration:line-through;color:var(--muted);font-weight:400;font-size:12px">${fmt(x.old)}</span> ` : ""}${x.prix != null ? fmt(x.prix) : "—"}</div>
       <div class="qty"><button data-act="minus">−</button><span>${x.qty}</span><button data-act="plus">+</button></div>
     </div>`).join("");
-  const free = sheets * F.per - n;
-  $("listSummary").innerHTML = `
+  const free = sheets * F.per - n, noSt = LIST.filter(x => x.code && !inStock(x));
+  $("listSummary").innerHTML = (noSt.length ? `<div class="nostock"><div class="grow">${plural(noSt.length, "article")} sans stock à ${esc(siteName(STORE))}</div>
+      <button class="btn secondary" id="btnNoStock" style="padding:6px 10px;font-size:13px">Les retirer</button></div>` : "") + `
     <div class="muted" style="font-size:13px;margin-bottom:6px">Type d'impression</div>
     <div class="fmtsel" id="fmtSel">${Object.keys(FORMATS).map(f => `<button data-f="${f}" class="${f === FORMAT ? "on" : ""}">${ICO[f]}${FORMATS[f].nom}</button>`).join("")}</div>
     <div class="row" style="margin-bottom:10px">
@@ -1918,6 +1941,10 @@ function renderList() {
   $("fmtSel").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; FORMAT = b.dataset.f; LS.set("er_format", FORMAT); renderList(); };
   $("btnClear").onclick = async () => { if (await ask("Vider toute la liste ?", "Vider")) { LIST = []; saveList(); renderList(); } };
   $("btnPreview").onclick = openPreview;
+  if (noSt.length) $("btnNoStock").onclick = async () => {
+    if (!(await ask(`Retirer de la liste les ${plural(noSt.length, "article")} sans stock à ${siteName(STORE)} ?`, "Retirer"))) return;
+    const out = new Set(noSt); LIST = LIST.filter(x => !out.has(x)); saveList(); renderList(); toast(`${plural(noSt.length, "article")} retiré${noSt.length > 1 ? "s" : ""}`);
+  };
 }
 
 $("listCard").addEventListener("click", e => {
@@ -2107,6 +2134,29 @@ const FRAMED = (() => { try { return window.self !== window.top; } catch { retur
 let DL = null;   // capacité « downloads » de l'artefact
 try { if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { DL = d; }).catch(() => {}); } catch {}
 
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// iPhone : le téléchargement et window.print() ne marchent pas (surtout depuis l'icône de l'écran d'accueil).
+// On ouvre le menu Partager de l'iPhone (Imprimer, Enregistrer dans Fichiers, Mail…). Il doit s'ouvrir sur un appui :
+// le fichier est d'abord préparé, puis l'utilisateur touche « Ouvrir ». Retour : true partagé, false annulé, null impossible.
+function shareFile(name, blob) {
+  const file = new File([blob], name, { type: blob.type || (/\.pdf$/i.test(name) ? "application/pdf" : "application/octet-stream") });
+  if (!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))) return Promise.resolve(null);
+  const pdf = /\.pdf$/i.test(name);
+  return new Promise(res => {
+    $("askMsg").textContent = (pdf ? "Le PDF est prêt." : "Le fichier est prêt.") +
+      "\nTouchez « Ouvrir », puis choisissez " + (pdf ? "Imprimer, Enregistrer dans Fichiers ou Mail." : "Enregistrer dans Fichiers ou Mail.");
+    $("askYes").textContent = "Ouvrir"; $("askNo").textContent = "Annuler"; $("askNo").classList.remove("hidden");
+    $("askModal").classList.remove("hidden");
+    const done = v => { $("askModal").classList.add("hidden"); $("askYes").onclick = $("askNo").onclick = null; res(v); };
+    $("askNo").onclick = () => done(false);
+    $("askYes").onclick = () => {          // appel direct dans l'appui : exigé par Safari
+      navigator.share({ files: [file], title: name }).then(() => done(true), e => {
+        if (!e || e.name !== "AbortError") toast("Ouverture impossible : " + ((e && e.message) || "erreur"), 4000);
+        done(false);
+      });
+    };
+  });
+}
 async function saveFile(name, blob) {
   if (DL) {
     try { await DL.save({ filename: name, data: blob }); return true; }
@@ -2120,6 +2170,7 @@ async function saveFile(name, blob) {
     }
   }
   if (FRAMED) { toast("Téléchargement pas encore prêt : réessayez dans quelques secondes", 3500); return false; }
+  if (IOS) { const r = await shareFile(name, blob); if (r !== null) return r; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -2354,7 +2405,7 @@ async function openPreview() {
 function previewDone(n) {
   const F = FORMATS[FORMAT], s = Math.ceil(n / F.per);
   $("previewInfo").innerHTML = (FORMAT === "reglette" ? `${n} étiquette${n > 1 ? "s" : ""}` : `${n} × ${F.nom}`) + `<br>${s} feuille${s > 1 ? "s" : ""}`;
-  $("btnPrint").classList.toggle("hidden", FRAMED);
+  $("btnPrint").classList.toggle("hidden", FRAMED || IOS);
   if (scanning) stopCamera();
 }
 // Orientation de la feuille à l'impression depuis le navigateur (A5 portrait = 2 A5 sur un A4 couché)
@@ -2684,8 +2735,8 @@ $("btnPdf").onclick = async () => {
     const a5 = FORMAT !== "reglette";
     const blob = a5 ? buildA5Pdf(labelsToPrint()) : await buildPdf(labelsToPrint());
     if (await saveFile(`${a5 ? "affichettes-A5" : "etiquettes"}-${stamp()}.pdf`, blob)) {
-      toast("PDF enregistré : ouvrez-le pour l'imprimer à 100 %", 3500);
-      await afterOutput("PDF enregistré.");
+      toast(IOS ? "Pour imprimer : taille réelle, sans ajustement" : "PDF enregistré : ouvrez-le pour l'imprimer à 100 %", 3500);
+      await afterOutput(IOS ? "PDF envoyé." : "PDF enregistré.");
     }
   } finally { $("btnPdf").disabled = false; }
 };
@@ -2741,6 +2792,7 @@ $("btnTestPdf").onclick = async () => {
   if (await saveFile("feuille-de-test-calage.pdf", buildTestPdf())) toast("Feuille de test enregistrée : imprimez-la à 100 %", 3500);
 };
 $("btnPreviewBack").onclick = () => $("previewView").classList.add("hidden");
+if (IOS) $("btnPdf").textContent = "🖨 Imprimer / PDF";
 $("btnPrint").onclick = () => window.print();
 window.addEventListener("afterprint", () => {
   if ($("previewView").classList.contains("hidden")) return;
@@ -2837,6 +2889,10 @@ $("siteNames").addEventListener("change", e => {
   SITES = SITES.slice(); SITES[+i] = e.target.value.trim() || SITE_DEF[+i]; LS.set("er_sites2", SITES); renderStockStatus();
 });
 const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? SITE_DEF.map(() => 0) : null);
+const stockOK = () => !!(STORE && STOCK.meta);                       // magasin choisi et stocks chargés
+const myStock = a => (stockOK() ? ((stockOf(a) || [])[STORE] || 0) : null);
+const inStock = a => { const v = myStock(a); return v == null || v > 0; };   // sans magasin : tout compte
+const stockTag = a => { const v = myStock(a); return v == null ? "" : `<span class="stk1 ${v > 0 ? "y" : "n"}">stock ${fmt(v)}</span>`; };
 function stockHtml(a) {
   const s = stockOf(a); if (!s) return "";
   const v = i => s[i] || 0;                // comme dans le programme : stock théorique, négatif compris
