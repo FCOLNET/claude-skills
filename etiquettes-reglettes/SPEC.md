@@ -49,11 +49,15 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 `code_interne`, `ean` (optionnel), `libelle` (2 lignes), `prix`, `prix_barre` (optionnel), `contenance` (optionnelle),
 `reference` fournisseur (optionnelle, colonne `reference` des deux exports ; aussi utilisable dans la recherche).
 
-## Affichettes A5 (podiums, têtes de gondole)
-- Choix du **type d'impression** en fin de scan (onglet Liste) : Réglettes, A5 portrait ou A5 paysage ;
+## Affichettes A5 et affiches A4 / A3 (podiums, têtes de gondole)
+- Choix du **type d'impression** en fin de scan (onglet Liste) : Réglettes, A5, A4 ou A3, puis Portrait ou Paysage
+  (l'orientation choisie est retenue, `er_orient`) ;
   un seul format pour toute la liste, mémorisé sur l'appareil (`er_format`). Ordre d'impression = ordre de scan.
 - **A5 portrait** : 2 affichettes côte à côte sur un A4 paysage ; **A5 paysage** : 2 affichettes l'une sous
   l'autre sur un A4 portrait. Papier ordinaire, repères de coupe au milieu, impression à 100 %.
+- **A4 et A3** (ajout du 28/12/2026) : une affiche par feuille, même mise en page que l'A5 agrandie à la feuille
+  (A4 = A5 × √2, A3 = A5 × 2 : logo, libellé, prix, pied, tout est à l'échelle). PDF au format de la feuille
+  (A4 ou A3, portrait ou paysage) ; l'A3 demande une imprimante A3. Fichiers `affiches-A4-…pdf` / `affiches-A3-…pdf`.
 - Contenu (sans fond jaune) : logo, filet rouge, libellé en gras centré (3 lignes max en portrait, 2 en paysage),
   en promo pastille rouge « PROMO » + ancien prix barré, prix géant rouge brun + « XPF », prix au kg / au litre
   (« Soit 1 720 XPF le litre ») si une contenance est saisie, pied avec code-barres EAN, code article,
@@ -154,8 +158,8 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   Bip + vibration ; un produit déjà dans la liste n'est pas ajouté deux fois (bouton « +1 étiquette »).
 - **Saisie à la main** : code-barres, code article (avec ou sans zéros) ou recherche par mots du libellé.
   Article absent du fichier : fiche libre (libellé, prix, prix barré, EAN, code).
-- **Liste** : quantités, modification, contenance, type d'impression (réglettes / A5 portrait / A5 paysage),
-  nombre de feuilles A4, aperçu puis impression ; proposition de vider après impression.
+- **Liste** : quantités, modification, contenance, type d'impression (réglettes / A5 / A4 / A3, portrait ou
+  paysage), nombre de feuilles (A4 ou A3), aperçu puis impression ; proposition de vider après impression.
 - **Export / import** de la liste en CSV pour imprimer depuis un PC.
 - Fonctionne hors connexion une fois ouverte (service worker) ; la caméra exige une adresse **https**.
 

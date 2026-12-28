@@ -249,6 +249,9 @@
   .fmtsel button { flex: 1; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 2px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.2; }
   .fmtsel button svg { display: block; margin: 0 auto 4px; }
   .fmtsel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
+  .orisel { display: flex; gap: 6px; margin: -4px 0 12px; }
+  .orisel button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 4px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .orisel button.on { border-color: var(--brand); color: var(--brand); background: #fff5f3; }
   /* carte Promos : fond orange pour qu'on la voie, courte pulsation à l'ouverture de l'onglet */
   #promoOps { background: #f57c00; color: #fff; animation: pulse 1.1s ease-in-out 3; }
   #promoOps summary { font-weight: 700; cursor: pointer; font-size: 16.5px; }
@@ -1658,13 +1661,23 @@ const FORMATS = {
   reglette: { nom: "Réglettes", per: 21, mot: ["étiquette", "étiquettes"] },
   a5p: { nom: "A5 portrait", per: 2, mot: ["affichette A5", "affichettes A5"] },
   a5l: { nom: "A5 paysage", per: 2, mot: ["affichette A5", "affichettes A5"] },
+  a4p: { nom: "A4 portrait", per: 1, mot: ["affiche A4", "affiches A4"] },
+  a4l: { nom: "A4 paysage", per: 1, mot: ["affiche A4", "affiches A4"] },
+  a3p: { nom: "A3 portrait", per: 1, mot: ["affiche A3", "affiches A3"] },
+  a3l: { nom: "A3 paysage", per: 1, mot: ["affiche A3", "affiches A3"] },
 };
+const fmtSize = f => f === "reglette" ? "reglette" : f.slice(0, 2);     // "a5", "a4", "a3"
+const fmtOrient = f => f.endsWith("l") ? "l" : "p";
 let FORMAT = FORMATS[LS.get("er_format", "reglette")] ? LS.get("er_format", "reglette") : "reglette";
 const ICO = {
   reglette: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="1" y="1" width="32" height="20" rx="2" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="16" y="7" width="14" height="9" rx="1" fill="#ffd600"/><path d="M4 6h9M4 9h7M4 14h8" stroke="currentColor" stroke-width="1.5"/></svg>',
-  a5p: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="2" y="1" width="14" height="20" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="18" y="1" width="14" height="20" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M5 6h8M21 6h8M5 13h8M21 13h8" stroke="currentColor" stroke-width="2.5"/></svg>',
-  a5l: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="7" y="1" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><rect x="7" y="11.5" width="20" height="9.5" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M11 6h12M11 16.5h12" stroke="currentColor" stroke-width="2.5"/></svg>',
+  a5: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="11.5" y="6" width="11" height="15" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M14 11h6M14 15h6" stroke="currentColor" stroke-width="1.8"/></svg>',
+  a4: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="10" y="3" width="14" height="18.5" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M13 9h8M13 14h8" stroke="currentColor" stroke-width="2.2"/></svg>',
+  a3: '<svg width="34" height="22" viewBox="0 0 34 22"><rect x="9" y="0.8" width="16" height="20.7" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M12 7.5h10M12 13h10" stroke="currentColor" stroke-width="2.6"/></svg>',
+  p: '<svg width="16" height="20" viewBox="0 0 16 20"><rect x="2" y="1" width="12" height="18" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.6"/></svg>',
+  l: '<svg width="22" height="16" viewBox="0 0 22 16"><rect x="1" y="2" width="20" height="12" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.6"/></svg>',
 };
+const SIZE_NOM = { reglette: "Réglettes", a5: "A5", a4: "A4", a3: "A3" };
 
 function addToList(a, qty = 1, manual = false, price = null) {
   const k = keyOf(a);
@@ -1928,17 +1941,24 @@ function renderList() {
   $("listSummary").innerHTML = (noSt.length ? `<div class="nostock"><div class="grow">${plural(noSt.length, "article")} sans stock à ${esc(siteName(STORE))}</div>
       <button class="btn secondary" id="btnNoStock" style="padding:6px 10px;font-size:13px">Les retirer</button></div>` : "") + `
     <div class="muted" style="font-size:13px;margin-bottom:6px">Type d'impression</div>
-    <div class="fmtsel" id="fmtSel">${Object.keys(FORMATS).map(f => `<button data-f="${f}" class="${f === FORMAT ? "on" : ""}">${ICO[f]}${FORMATS[f].nom}</button>`).join("")}</div>
+    <div class="fmtsel" id="fmtSel">${Object.keys(SIZE_NOM).map(z => `<button data-z="${z}" class="${z === fmtSize(FORMAT) ? "on" : ""}">${ICO[z]}${SIZE_NOM[z]}</button>`).join("")}</div>
+    ${FORMAT === "reglette" ? "" : `<div class="orisel" id="oriSel">${[["p", "Portrait"], ["l", "Paysage"]].map(([o, t]) =>
+      `<button data-o="${o}" class="${o === fmtOrient(FORMAT) ? "on" : ""}">${ICO[o]}<span>${t}</span></button>`).join("")}</div>`}
     <div class="row" style="margin-bottom:10px">
-      <div class="grow"><b>${n} ${F.mot[n > 1 ? 1 : 0]}</b> · ${sheets} feuille${sheets > 1 ? "s" : ""} A4
+      <div class="grow"><b>${n} ${F.mot[n > 1 ? 1 : 0]}</b> · ${sheets} feuille${sheets > 1 ? "s" : ""} ${POSTER[FORMAT] ? POSTER[FORMAT].sheet.toUpperCase() : "A4"}
         <div class="muted">${FORMAT === "reglette"
           ? (free ? free + " case" + (free > 1 ? "s" : "") + " libre" + (free > 1 ? "s" : "") + " sur la dernière feuille" : "Feuilles complètes")
-          : "2 affichettes A5 par feuille A4, à couper au milieu"}</div></div>
+          : FORMAT.startsWith("a5") ? "2 affichettes A5 par feuille A4, à couper au milieu"
+          : FORMAT.startsWith("a4") ? "1 affiche par feuille A4"
+          : "1 affiche par feuille A3 : imprimante A3 nécessaire"}</div></div>
       <button class="btn danger" id="btnClear">Vider</button>
     </div>
     <button class="btn block" id="btnPreview">Aperçu et impression</button>
     <div class="muted" style="font-size:12px;margin-top:8px">Prix au kg ou au litre : touchez l'article et saisissez sa contenance.</div>`;
-  $("fmtSel").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; FORMAT = b.dataset.f; LS.set("er_format", FORMAT); renderList(); };
+  const setFmt = f => { FORMAT = f; LS.set("er_format", FORMAT); if (f !== "reglette") LS.set("er_orient", fmtOrient(f)); renderList(); };
+  $("fmtSel").onclick = e => { const b = e.target.closest("[data-z]"); if (!b) return; const z = b.dataset.z;
+    setFmt(z === "reglette" ? "reglette" : z + (FORMAT === "reglette" ? LS.get("er_orient", "p") : fmtOrient(FORMAT))); };
+  if ($("oriSel")) $("oriSel").onclick = e => { const b = e.target.closest("[data-o]"); if (b) setFmt(fmtSize(FORMAT) + b.dataset.o); };
   $("btnClear").onclick = async () => { if (await ask("Vider toute la liste ?", "Vider")) { LIST = []; saveList(); renderList(); } };
   $("btnPreview").onclick = openPreview;
   if (noSt.length) $("btnNoStock").onclick = async () => {
@@ -2412,18 +2432,18 @@ function previewDone(n) {
 function setPageStyle() {
   let st = $("pageStyle");
   if (!st) { st = document.createElement("style"); st.id = "pageStyle"; document.head.appendChild(st); }
-  const land = FORMAT === "a5p";
-  st.textContent = `@page { size: A4 ${land ? "landscape" : "portrait"}; margin: 0; }
-    @media print { .a5sheet { width: ${land ? 297 : 210}mm !important; height: ${land ? 210 : 297}mm !important; } }`;
+  const k = POSTER[FORMAT] || { sheet: "a4", orient: "portrait", sw: 210, sh: 297 };
+  st.textContent = `@page { size: ${k.sheet.toUpperCase()} ${k.orient}; margin: 0; }
+    @media print { .a5sheet { width: ${k.sw}mm !important; height: ${k.sh}mm !important; } }`;
 }
 function openPreviewA5(labels) {
-  const kind = A5[FORMAT], pxPerMm = 3.7795;
+  const kind = POSTER[FORMAT], pxPerMm = 3.7795;
   const scale = Math.min(1, (window.innerWidth - 16) / (kind.sw * pxPerMm));
   const date = new Date().toLocaleDateString("fr-FR");
   let html = "";
-  for (let i = 0; i < labels.length; i += 2) {
+  for (let i = 0; i < labels.length; i += kind.per) {
     const d = new SvgDoc();
-    drawA5Sheet(d, labels.slice(i, i + 2), date);
+    drawA5Sheet(d, labels.slice(i, i + kind.per), date);
     html += `<div class="sheet-scale" style="width:${kind.sw * pxPerMm * scale}px">${d.svg(kind.sw, kind.sh, scale * pxPerMm)}</div>`;
   }
   $("sheetsWrap").innerHTML = html;
@@ -2566,10 +2586,35 @@ const pdfTxt = s => String(s).replace(/\u202F/g, " ");
    Affichettes A5 (podiums, têtes de gondole) : 2 par feuille A4, papier ordinaire.
    Le même dessin sert au PDF (jsPDF) et à l'aperçu (SvgDoc imite les fonctions jsPDF utilisées).
    ===================================================================== */
-const A5 = {
-  a5p: { orient: "landscape", sw: 297, sh: 210 },   // 2 A5 portrait côte à côte
-  a5l: { orient: "portrait", sw: 210, sh: 297 },    // 2 A5 paysage l'un sous l'autre
+// Affiches A4 et A3 : même dessin que l'A5, agrandi (A4 = A5 × √2, A3 = A5 × 2), une affiche par feuille.
+const SQ2 = 210 / 148.5;
+const POSTER = {
+  a5p: { sheet: "a4", orient: "landscape", sw: 297, sh: 210, per: 2, s: 1 },   // 2 A5 portrait côte à côte
+  a5l: { sheet: "a4", orient: "portrait", sw: 210, sh: 297, per: 2, s: 1 },    // 2 A5 paysage l'un sous l'autre
+  a4p: { sheet: "a4", orient: "portrait", sw: 210, sh: 297, per: 1, s: SQ2 },
+  a4l: { sheet: "a4", orient: "landscape", sw: 297, sh: 210, per: 1, s: SQ2 },
+  a3p: { sheet: "a3", orient: "portrait", sw: 297, sh: 420, per: 1, s: 2 },
+  a3l: { sheet: "a3", orient: "landscape", sw: 420, sh: 297, per: 1, s: 2 },
 };
+// Enveloppe qui agrandit tout ce qui est dessiné (cotes, corps de texte, traits) d'un facteur k ;
+// les fonctions de dessin continuent de raisonner en mm de l'A5.
+class ScaleDoc {
+  constructor(d, k) { this.d = d; this.k = k; }
+  setFont(f, st) { this.d.setFont(f, st); return this; }
+  setFontSize(n) { this.d.setFontSize(n * this.k); return this; }
+  getFontSize() { return this.d.getFontSize() / this.k; }
+  getTextWidth(t) { return this.d.getTextWidth(t) / this.k; }
+  splitTextToSize(t, w) { return this.d.splitTextToSize(t, w * this.k); }
+  setTextColor(...c) { this.d.setTextColor(...c); return this; }
+  setFillColor(...c) { this.d.setFillColor(...c); return this; }
+  setDrawColor(...c) { this.d.setDrawColor(...c); return this; }
+  setLineWidth(w) { this.d.setLineWidth(w * this.k); return this; }
+  rect(x, y, w, h, st) { const k = this.k; this.d.rect(x * k, y * k, w * k, h * k, st); return this; }
+  roundedRect(x, y, w, h, rx, ry, st) { const k = this.k; this.d.roundedRect(x * k, y * k, w * k, h * k, rx * k, ry * k, st); return this; }
+  line(x1, y1, x2, y2) { const k = this.k; this.d.line(x1 * k, y1 * k, x2 * k, y2 * k); return this; }
+  addImage(src, f, x, y, w, h, alias, comp) { const k = this.k; this.d.addImage(src, f, x * k, y * k, w * k, h * k, alias, comp); return this; }
+  text(t, x, y, o = {}) { const oo = { ...o }; if (o.charSpace) oo.charSpace = o.charSpace * this.k; this.d.text(t, x * this.k, y * this.k, oo); return this; }
+}
 const A5_RED = [200, 50, 31], A5_DARK = [123, 30, 20];
 function a5Barcode(doc, it, x, y, mod, h, fs, yTxt) {
   const bits = it.ean ? barcodeBits(it.ean) : null;
@@ -2675,19 +2720,22 @@ function drawA5Paysage(doc, it, Y, logo, date) {
   doc.setFontSize(8); doc.text(date, W - M, Y + 139.6, { align: "right" });
 }
 function drawA5Sheet(doc, pair, date) {
-  const logo = getLogoPng();
-  doc.setDrawColor(170, 170, 170); doc.setLineWidth(0.2);              // repères de coupe au milieu
-  if (FORMAT === "a5p") { doc.line(148.5, 0, 148.5, 6); doc.line(148.5, 204, 148.5, 210); }
-  else { doc.line(0, 148.5, 6, 148.5); doc.line(204, 148.5, 210, 148.5); }
-  pair.forEach((it, k) => FORMAT === "a5p" ? drawA5Portrait(doc, it, k * 148.5, logo, date) : drawA5Paysage(doc, it, k * 148.5, logo, date));
+  const logo = getLogoPng(), kind = POSTER[FORMAT], portrait = fmtOrient(FORMAT) === "p";
+  if (kind.per === 2) {
+    doc.setDrawColor(170, 170, 170); doc.setLineWidth(0.2);            // repères de coupe au milieu
+    if (portrait) { doc.line(148.5, 0, 148.5, 6); doc.line(148.5, 204, 148.5, 210); }
+    else { doc.line(0, 148.5, 6, 148.5); doc.line(204, 148.5, 210, 148.5); }
+  }
+  const d = kind.s === 1 ? doc : new ScaleDoc(doc, kind.s);
+  pair.forEach((it, k) => portrait ? drawA5Portrait(d, it, k * 148.5, logo, date) : drawA5Paysage(d, it, k * 148.5, logo, date));
 }
 function buildA5Pdf(labels) {
-  const kind = A5[FORMAT], date = new Date().toLocaleDateString("fr-FR");
-  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: kind.orient, compress: true });
-  doc.setProperties({ title: "Affichettes A5 " + stamp() });
-  for (let i = 0; i < labels.length; i += 2) {
-    if (i) doc.addPage("a4", kind.orient);
-    drawA5Sheet(doc, labels.slice(i, i + 2), date);
+  const kind = POSTER[FORMAT], date = new Date().toLocaleDateString("fr-FR");
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: kind.sheet, orientation: kind.orient, compress: true });
+  doc.setProperties({ title: (kind.per === 2 ? "Affichettes A5 " : "Affiches " + kind.sheet.toUpperCase() + " ") + stamp() });
+  for (let i = 0; i < labels.length; i += kind.per) {
+    if (i) doc.addPage(kind.sheet, kind.orient);
+    drawA5Sheet(doc, labels.slice(i, i + kind.per), date);
   }
   return doc.output("blob");
 }
@@ -2734,7 +2782,8 @@ $("btnPdf").onclick = async () => {
   try {
     const a5 = FORMAT !== "reglette";
     const blob = a5 ? buildA5Pdf(labelsToPrint()) : await buildPdf(labelsToPrint());
-    if (await saveFile(`${a5 ? "affichettes-A5" : "etiquettes"}-${stamp()}.pdf`, blob)) {
+    const nom = !a5 ? "etiquettes" : FORMAT.startsWith("a5") ? "affichettes-A5" : "affiches-" + FORMAT.slice(0, 2).toUpperCase();
+    if (await saveFile(`${nom}-${stamp()}.pdf`, blob)) {
       toast(IOS ? "Pour imprimer : taille réelle, sans ajustement" : "PDF enregistré : ouvrez-le pour l'imprimer à 100 %", 3500);
       await afterOutput(IOS ? "PDF envoyé." : "PDF enregistré.");
     }
