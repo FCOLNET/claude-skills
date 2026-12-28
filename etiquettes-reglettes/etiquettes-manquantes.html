@@ -171,6 +171,12 @@
   .stockbox .me { font-size: 16px; margin-bottom: 2px; }
   .stockbox .oth { color: #444; }
   .stockbox .swarn { color: #8a6d00; font-size: 12px; margin-top: 4px; }
+  .stockbox .inc { color: #17566b; margin-top: 3px; }
+  .stockbox .inc.none { color: #8a8a8a; }
+  .rayrow { display: flex; gap: 6px; margin-top: 8px; }
+  .rayrow select { flex: 1; min-width: 0; font-size: 14px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  table.stk td.ir { color: #17566b; font-weight: 600; }
+  .raybar { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; }
   .stockbox .swarn.late { color: #b23c17; font-weight: 600; }
   .item .motifsel { margin-top: 4px; font-size: 13px; padding: 3px 6px; }
   /* onglet Stocks : tableau article × magasin, comme dans le programme de gestion */
@@ -351,6 +357,7 @@
   <section id="view-stock" class="hidden">
     <div class="card">
       <input type="search" id="stockQ" placeholder="Libellé, code, référence ou code-barres" autocomplete="off" enterkeyhint="search">
+      <div class="rayrow hidden" id="rayRow"><select id="rayF"></select><select id="raySF"></select></div>
       <label class="stkopt"><input type="checkbox" id="stockOnly" checked> Seulement les articles en stock quelque part</label>
       <div class="stockbox" style="margin-top:8px;padding:6px 10px"><div class="swarn" id="stockDate" style="margin:0"></div></div>
     </div>
@@ -1206,7 +1213,7 @@ async function loadArticles() {
     meta = await idb.get("meta"); ARTICLES = (await idb.get("articles")) || [];
     const pr = await idb.get("promos"); if (pr) setPromos(pr.rows, pr.meta);
     CHANGES = (await idb.get("changes")) || null;
-    const sk = await idb.get("stock"); if (sk) setStock(sk.rows, sk.meta);
+    const sk = await idb.get("stock"); if (sk) setStock(sk.rows, sk.meta, null, sk.extra);
   }
   catch { ARTICLES = []; meta = null; }     // stockage indisponible : le fichier sera à recharger
   if (!ARTICLES.length) meta = null;
@@ -1282,7 +1289,7 @@ async function installBundle(b) {
   setPromos(pr ? pr.rows.map(r => Object.fromEntries(pr.cols.map((k, i) => [k, r[i]]))) : [],
     pr ? { name: pr.name, date: pr.date, bundle: true } : null);
   const sk = b.stock;                      // stocks diffusés avec la base
-  setStock(sk ? sk.rows : [], sk ? { name: sk.name, date: sk.date, bundle: true } : null, sk && sk.names);
+  setStock(sk ? sk.rows : [], sk ? { name: sk.name, date: sk.date, bundle: true } : null, sk && sk.names, sk ? { inc: sk.inc, fams: sk.fams } : null);
   try { await idb.set("articles", ARTICLES); await idb.set("meta", meta); await savePromos(); await saveStock(); } catch {}
   await recordChanges(before, true);
   return meta;
@@ -1290,7 +1297,8 @@ async function installBundle(b) {
 function bundleOf(meta) {
   return { v: 1, name: meta.name, date: meta.date, rev: Date.now(), cols: BUNDLE_COLS,
     rows: ARTICLES.map(a => BUNDLE_COLS.map(k => a[k] ?? null)),
-    stock: STOCK.meta ? { name: STOCK.meta.name, date: STOCK.meta.date, names: SITES, rows: [...STOCK.by].map(([k, v]) => [k, ...v]) } : null,
+    stock: STOCK.meta ? { name: STOCK.meta.name, date: STOCK.meta.date, names: SITES, rows: [...STOCK.by].map(([k, v]) => [k, ...v]),
+      inc: STOCK.extra ? STOCK.extra.inc : null, fams: STOCK.extra ? STOCK.extra.fams : null } : null,
     promos: PROMO_META ? { name: PROMO_META.name, date: PROMO_META.date, cols: PROMO_COLS, rows: PROMOS.map(x => PROMO_COLS.map(k => x[k])) } : null };
 }
 let CUR_META = null;
@@ -2884,18 +2892,44 @@ $("listImport").addEventListener("change", async e => {
    Stocks par magasin (export superviseur : colonnes site0…site6 ; site0 = entrepôt, site1…6 = magasins)
    Stock théorique à la date du fichier : toujours affiché avec cette date.
    ===================================================================== */
-let STOCK = { meta: null, by: new Map() };
+let STOCK = { meta: null, by: new Map(), inc: null, fam: new Map(), fams: new Map() };
 const SITE_DEF = ["Entrepôt", "Alma", "Ducos", "Conception", "MotorPool", "Apogoti", "Qlatin", "Gallieni"];
 const SHOPS = [1, 2, 3, 4, 5, 6, 7];                 // site1…site7 = magasins, site0 = entrepôt
 let SITES = SITE_DEF.map((d, i) => LS.get("er_sites2", SITE_DEF)[i] || d);
 let STORE = +LS.get("er_store", 0) || 0;            // magasin de cet appareil (1…6), 0 = pas choisi
 const siteName = i => (SITES[i] || SITE_DEF[i]);
-function setStock(rows, meta, names) {
-  STOCK = { meta: meta || null, by: new Map((rows || []).map(r => [pKey(r[0]), r.slice(1)])) };
+// extra = { inc: [[code, en_cde, en_flottant, en_recept]], fams: [[sfamille, famille, libfam, libsfam, "code code …"]] }
+function setStock(rows, meta, names, extra) {
+  STOCK = { meta: meta || null, by: new Map((rows || []).map(r => [pKey(r[0]), r.slice(1)])), inc: null, fam: new Map(), fams: new Map() };
+  if (extra && Array.isArray(extra.inc)) STOCK.inc = new Map(extra.inc.map(r => [pKey(r[0]), r.slice(1)]));
+  if (extra && Array.isArray(extra.fams)) for (const [sf, f, lf, ls, codes] of extra.fams) {
+    STOCK.fams.set(sf, { f, lf, ls });
+    for (const c of String(codes || "").split(" ")) if (c) STOCK.fam.set(pKey(c), sf);
+  }
+  STOCK.extra = extra && (extra.inc || extra.fams) ? { inc: extra.inc || null, fams: extra.fams || null } : null;
   if (Array.isArray(names) && names.length >= SITE_DEF.length) { SITES = SITE_DEF.map((d, i) => names[i] || d); LS.set("er_sites2", SITES); }
   renderStockStatus();
 }
-async function saveStock() { try { await idb.set("stock", { meta: STOCK.meta, rows: [...STOCK.by].map(([k, s]) => [k, ...s]) }); } catch {} }
+async function saveStock() { try { await idb.set("stock", { meta: STOCK.meta, rows: [...STOCK.by].map(([k, s]) => [k, ...s]), extra: STOCK.extra }); } catch {} }
+// Réappro en cours (en_cde, en_flottant, en_recept) et rayons (famille, sous-famille) de l'export superviseur
+function extrasFromTable(headers, rows) {
+  const h = headers.map(x => String(x).trim().toLowerCase()), ix = k => h.indexOf(k);
+  const iC = ix("code"), iI = ["en_cde", "en_flottant", "en_recept"].map(ix), iF = ["sfamille", "famille", "libfam", "libsfam"].map(ix);
+  if (iC < 0) return null;
+  const num = v => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(",", ".")); return Math.round(n) || 0; };
+  const txt = (r, i) => (i < 0 ? "" : String(r[i] ?? "").replace(/\s+/g, " ").trim());
+  const inc = iI.some(i => i >= 0) ? [] : null, fams = iF[0] >= 0 ? new Map() : null;
+  for (const r of rows) {
+    const c = String(r[iC] ?? "").trim(); if (!c) continue;
+    if (inc) { const v = iI.map(i => (i < 0 ? 0 : Math.max(0, num(r[i])))); if (v.some(Boolean)) inc.push([c, ...v]); }
+    if (fams) {
+      const sf = txt(r, iF[0]); if (!sf) continue;
+      let g = fams.get(sf); if (!g) fams.set(sf, g = [sf, txt(r, iF[1]), txt(r, iF[2]), txt(r, iF[3]), []]);
+      g[4].push(c);
+    }
+  }
+  return inc || fams ? { inc, fams: fams ? [...fams.values()].map(g => [g[0], g[1], g[2], g[3], g[4].join(" ")]) : null } : null;
+}
 function stockFromTable(headers, rows) {         // → [[code, s0…s6]] (lignes sans stock nulle part écartées)
   const h = headers.map(x => String(x).trim().toLowerCase());
   const iC = h.indexOf("code"), iS = [0, ...SHOPS].map(i => h.indexOf("site" + i));
@@ -2918,7 +2952,7 @@ function renderStockStatus() {
 }
 async function loadStockRows(headers, rows, name, date) {
   const st = stockFromTable(headers, rows); if (!st) return false;
-  setStock(st, { name, date: date || Date.now() }); await saveStock();
+  setStock(st, { name, date: date || Date.now() }, null, extrasFromTable(headers, rows)); await saveStock();
   return true;
 }
 $("stockInput").addEventListener("change", async e => {
@@ -2938,6 +2972,19 @@ $("siteNames").addEventListener("change", e => {
   SITES = SITES.slice(); SITES[+i] = e.target.value.trim() || SITE_DEF[+i]; LS.set("er_sites2", SITES); renderStockStatus();
 });
 const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? SITE_DEF.map(() => 0) : null);
+const incOf = a => (a && a.code && STOCK.inc && STOCK.inc.get(pKey(a.code))) || null;      // [en commande, flottant, en réception]
+const incSum = a => { const v = incOf(a); return v ? v[0] + v[1] + v[2] : 0; };
+const famOf = a => { const sf = a && a.code && STOCK.fam.get(pKey(a.code)); return sf ? { sf, ...STOCK.fams.get(sf) } : null; };
+function incHtml(a) {
+  if (!STOCK.inc) return "";                                      // base sans ces colonnes : on ne dit rien
+  const v = incOf(a);
+  if (!v) { const s = stockOf(a) || []; return (STORE ? (s[STORE] || 0) <= 0 : true) && (s[0] || 0) <= 0 ? `<div class="inc none">🚚 Aucun réapprovisionnement en cours</div>` : ""; }
+  const parts = [];
+  if (v[2]) parts.push(`en réception à l'entrepôt <b>${fmt(v[2])}</b>`);
+  if (v[1]) parts.push(`flottant (en mer) <b>${fmt(v[1])}</b>`);
+  if (v[0]) parts.push(`en commande <b>${fmt(v[0])}</b>`);
+  return `<div class="inc">🚚 Réappro en cours : ${parts.join(" · ")}</div>`;
+}
 const stockOK = () => !!(STORE && STOCK.meta);                       // magasin choisi et stocks chargés
 const myStock = a => (stockOK() ? ((stockOf(a) || [])[STORE] || 0) : null);
 const inStock = a => { const v = myStock(a); return v == null || v > 0; };   // sans magasin : tout compte
@@ -2950,6 +2997,7 @@ function stockHtml(a) {
   return `<div class="stockbox">
     ${STORE ? `<div class="me">📦 Stock ${esc(siteName(STORE))} : <b>${fmt(v(STORE))}</b></div>` : ""}
     <div class="oth">${STORE ? "Autres : " : "📦 "}${others} · ${esc(siteName(0))} <b>${fmt(v(0))}</b></div>
+    ${incHtml(a)}
     <div class="swarn ${old ? "late" : ""}">⚠ Stock théorique au ${dateTxt(STOCK.meta.date)} : il a pu bouger depuis${STORE ? "" : ". Choisissez votre magasin dans l'onglet Articles"}.</div>
   </div>`;
 }
@@ -3019,6 +3067,7 @@ function artHead(a) {
   const pr = a.code ? activePromo(a.code) : null;
   return `<div class="row" style="margin-top:6px"><div class="grow"><div class="t">${esc(a.lib)} ${esc(a.lib2 || "")}</div>
     <div class="muted">${a.ean ? "EAN " + esc(a.ean) : "pas d'EAN"}${a.code ? " · code " + esc(a.code) : ""}${a.ref ? " · réf. " + esc(a.ref) : ""}</div>
+    ${(fm => fm ? `<div class="muted">Rayon : ${esc(fm.lf || fm.f)} › ${esc(fm.ls || fm.sf)}</div>` : "")(famOf(a))}
     ${pr ? `<div class="muted">🏷 En promo jusqu'au ${ymdTxt(pr.d1)}</div>` : ""}</div><div>${priceHtml(a)}</div></div>`;
 }
 function showInfo(a) {
@@ -3055,7 +3104,7 @@ function showOther(a, r) {
 /* ---------- Listes ruptures / casse : affichage, envoi par mail ---------- */
 function renderOther(m) {
   const L = OL[m];
-  const st = a => { const s = stockOf(a); return s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE] || 0))}` : ""; };
+  const st = a => { const s = stockOf(a); return (s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE] || 0))}` : "") + (incSum(a) ? ` · 🚚 ${fmt(incSum(a))} en route` : ""); };
   $("otherCard").innerHTML = L.length ? L.map(x => `
     <div class="item" data-oid="${x.id}">
       <div class="info"><div class="lib">${esc(x.lib)}</div>
@@ -3120,7 +3169,10 @@ function mailReport(m) {
       lines.push(`Stock théorique au ${dateTxt(STOCK.meta.date)} (il a pu bouger depuis).`, "");
       const res = L.filter(x => st(x) > 0), zero = L.filter(x => !(st(x) > 0));
       if (res.length) { lines.push(`EN STOCK THÉORIQUE (${res.length}) – à remonter de la réserve :`); res.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · stock ${st(x)}`)); lines.push(""); }
-      if (zero.length) { lines.push(`STOCK À ZÉRO (${zero.length}) – à commander ou vérifier :`); zero.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
+      const incTxt = x => { const v = incOf(x); return [v[2] && `en réception ${v[2]}`, v[1] && `flottant ${v[1]}`, v[0] && `en commande ${v[0]}`].filter(Boolean).join(", "); };
+      const coming = STOCK.inc ? zero.filter(x => incOf(x)) : [], none = zero.filter(x => !coming.includes(x));
+      if (coming.length) { lines.push(`STOCK À ZÉRO, RÉAPPRO EN COURS (${coming.length}) :`); coming.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · ${incTxt(x)}`)); lines.push(""); }
+      if (none.length) { lines.push(`STOCK À ZÉRO${STOCK.inc ? ", AUCUNE COMMANDE EN COURS" : ""} (${none.length}) – à commander ou vérifier :`); none.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
     } else { lines.push(""); L.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
   } else {
     const val = L.reduce((s, x) => s + (x.prix || 0) * x.qty, 0), units = L.reduce((s, x) => s + x.qty, 0);
@@ -3135,11 +3187,11 @@ function mailReport(m) {
     }
   }
   lines.push("Envoyé depuis l'appli Hibiscan.");
-  const csvHead = m === "rupt" ? ["code", "ean", "libelle", "ref_fournisseur", "quantite", "stock_magasin", "magasin", "date"]
+  const csvHead = m === "rupt" ? ["code", "ean", "libelle", "ref_fournisseur", "quantite", "stock_magasin", "en_commande", "flottant", "en_reception", "magasin", "date"]
     : ["code", "ean", "libelle", "ref_fournisseur", "quantite", "prix_vente", "valeur", "motif", "magasin", "date"];
   const q = s => '"' + String(s ?? "").replace(/"/g, '""') + '"';
   const csv = [csvHead.join(";")].concat(L.map(x => (m === "rupt"
-    ? [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, (() => { const s = stockOf(x); return s ? Math.max(0, s[STORE] || 0) : ""; })(), q(shop), q(when)]
+    ? [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, (() => { const s = stockOf(x); return s ? Math.max(0, s[STORE] || 0) : ""; })(), ...(incOf(x) || ["", "", ""]), q(shop), q(when)]
     : [q(x.code), q(x.ean), q(x.lib), q(x.ref), x.qty, x.prix ?? "", (x.prix || 0) * x.qty, q(x.motif), q(shop), q(when)]).join(";"))).join("\r\n");
   return { subject, text: lines.join("\n"), csv };
 }
@@ -3155,29 +3207,57 @@ async function shareReport(m, rep) {
 
 /* ---------- Onglet Stocks : recherche et tableau article × magasin ---------- */
 const shortSite = i => { const n = siteName(i); return n.length > 10 ? n.slice(0, 9) + "." : n; };
+// Rayons : familles (libfam) et leurs sous-familles, d'après l'export superviseur
+function rayonsFill() {
+  const row = $("rayRow"), has = STOCK.fams.size > 0; row.classList.toggle("hidden", !has);
+  if (!has) return;
+  const fam = new Map();
+  for (const [sf, g] of STOCK.fams) { let x = fam.get(g.f); if (!x) fam.set(g.f, x = { lf: g.lf || g.f, sfs: [] }); x.sfs.push([sf, g.ls || sf]); }
+  const F = $("rayF").value, cur = fam.has(F) ? F : "";
+  const byName = (a, b) => a.localeCompare(b, "fr");
+  $("rayF").innerHTML = `<option value="">Tous les rayons</option>` + [...fam].sort((a, b) => byName(a[1].lf, b[1].lf)).map(([f, x]) => `<option value="${esc(f)}" ${f === cur ? "selected" : ""}>${esc(x.lf)}</option>`).join("");
+  const SF = $("raySF").value, sfs = cur ? fam.get(cur).sfs.sort((a, b) => byName(a[1], b[1])) : [];
+  $("raySF").innerHTML = `<option value="">${cur ? "Toutes les sous-familles" : "—"}</option>` + sfs.map(([sf, ls]) => `<option value="${esc(sf)}" ${sf === SF ? "selected" : ""}>${esc(ls)}</option>`).join("");
+  $("raySF").disabled = !cur;
+}
+function rayonPick() {             // { test, nom } du rayon choisi, ou null
+  const F = $("rayF").value, SF = $("raySF").value; if (!F) return null;
+  const g = SF ? STOCK.fams.get(SF) : [...STOCK.fams.values()].find(x => x.f === F);
+  return { test: a => { const sf = a.code && STOCK.fam.get(pKey(a.code)); return !!sf && (SF ? sf === SF : STOCK.fams.get(sf).f === F); },
+    nom: (g ? g.lf || F : F) + (SF && g ? " › " + (g.ls || SF) : "") };
+}
 function renderStockView() {
   const q = $("stockQ").value.trim();
   $("stockQ").setAttribute("inputmode", scanMode ? "none" : "search");
   $("stockDate").className = "swarn" + (STOCK.meta && Date.now() - STOCK.meta.date > 36 * 3600e3 ? " late" : "");
   $("stockDate").textContent = STOCK.meta ? `⚠ Stock théorique au ${dateTxt(STOCK.meta.date)} : il a pu bouger depuis.` : "Aucun stock chargé : la direction doit diffuser le fichier stocks.";
-  const box = $("stockTblCard");
+  rayonsFill();
+  const box = $("stockTblCard"), ray = rayonPick();
   if (!STOCK.meta) { box.innerHTML = ""; return; }
-  if (q.length < 2 && !/^\d+$/.test(q)) { box.innerHTML = `<div class="stkinfo">Tapez au moins 2 lettres (ex. « passoire ») ou bipez un code-barres.</div>`; return; }
-  const exact = lookup(q), only = $("stockOnly").checked;
-  let found = exact ? [exact] : search(q, 3000);
+  if (!ray && q.length < 2 && !/^\d+$/.test(q)) { box.innerHTML = `<div class="stkinfo">Tapez au moins 2 lettres (ex. « passoire »), bipez un code-barres${STOCK.fams.size ? " ou choisissez un rayon" : ""}.</div>`; return; }
+  const exact = q ? lookup(q) : null, only = $("stockOnly").checked;
+  let found = exact ? [exact] : q ? search(q, 3000) : ARTICLES.slice();
+  if (ray && !exact) found = found.filter(ray.test);
+  if (ray) found.sort((a, b) => a.lib.localeCompare(b.lib, "fr"));
   const has = a => { const s = STOCK.by.get(pKey(a.code)); return s && s.some(Boolean); };
   const total = found.length;
   if (only && !exact) found = found.filter(has);
-  const MAX = 150, shown = found.slice(0, MAX);
+  const MAX = ray ? 400 : 150, shown = found.slice(0, MAX), withInc = !!STOCK.inc;
   const cols = STORE ? [STORE, 0, ...SHOPS.filter(i => i !== STORE)] : [0, ...SHOPS];   // son magasin d'abord, toujours visible
   const cell = (s, i) => { const v = s ? s[i] || 0 : 0; return `<td class="${i === STORE ? "me" : ""}${v < 0 ? " neg" : ""}">${v ? fmt(v) : ""}</td>`; };
-  box.innerHTML = !shown.length ? `<div class="stkinfo">Aucun article${only && total ? " en stock" : ""} pour « ${esc(q)} »${only && total ? ` (${plural(total, "article")} sans stock : décochez l'option)` : ""}.</div>` :
-    `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}</div>
-    <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}</tr></thead><tbody>` +
-    shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a);
+  const where = `${q ? `« ${esc(q)} »` : ""}${q && ray ? " dans " : ""}${ray ? "le rayon " + esc(ray.nom) : ""}`;
+  box.innerHTML = !shown.length ? `<div class="stkinfo">Aucun article${only && total ? " en stock" : ""} pour ${where}${only && total ? ` (${plural(total, "article")} sans stock : décochez l'option)` : ""}.</div>` :
+    (ray ? `<div class="raybar"><div class="grow muted" style="font-size:12.5px"><b>${esc(ray.nom)}</b></div><button class="btn secondary" id="rayLabels" style="padding:6px 10px;font-size:13px">🏷 Étiquettes du rayon…</button></div>` : "") +
+    `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}${withInc ? " · 🚚 = réappro en cours (commande, flottant, réception)" : ""}</div>
+    <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}${withInc ? "<th>🚚</th>" : ""}</tr></thead><tbody>` +
+    shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a), n = withInc ? incSum(a) : 0;
       return `<tr><td class="l"><b>${esc(a.lib)}</b><small>${esc(a.code)}${a.ref ? " · " + esc(a.ref) : ""}</small></td>` +
-        `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}</tr>`; }).join("") + `</tbody></table></div>`;
+        `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}${withInc ? `<td class="ir">${n ? fmt(n) : ""}</td>` : ""}</tr>`; }).join("") + `</tbody></table></div>`;
+  if ($("rayLabels")) $("rayLabels").onclick = () => openPicker(`Rayon ${ray.nom} · ${plural(found.length, "article")}`,
+    "Cochez les articles dont il faut imprimer l'étiquette.", found.map(a => ({ a })));
 }
+$("rayF").addEventListener("change", () => { $("raySF").value = ""; renderStockView(); });
+$("raySF").addEventListener("change", renderStockView);
 let stockTimer = null;
 $("stockQ").addEventListener("input", () => { clearTimeout(stockTimer); stockTimer = setTimeout(renderStockView, 200); });
 $("stockQ").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(stockTimer); renderStockView(); if (!scanMode) $("stockQ").blur(); else $("stockQ").select(); } });

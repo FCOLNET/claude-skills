@@ -141,6 +141,20 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
 - Liste d'étiquettes : bandeau « N articles sans stock à … » avec « Les retirer ».
 - Sans magasin choisi ou sans stock chargé : comportement d'avant (« Tout ajouter »).
 
+### Réappro en cours et rayons (ajout du 28/12/2026)
+- Lus dans l'export superviseur avec les stocks : `en_cde` (en commande), `en_flottant` (flottant, en mer),
+  `en_recept` (en réception à l'entrepôt), `famille` / `libfam`, `sfamille` / `libsfam`. Diffusés dans la base chiffrée
+  (`stock.inc` = articles avec une quantité en route, `stock.fams` = sous-familles et leurs codes articles).
+  Une base plus ancienne sans ces colonnes : rien ne s'affiche.
+- **Consulter / scan** : ligne « 🚚 Réappro en cours : en réception … · flottant (en mer) … · en commande … » ;
+  si le magasin et l'entrepôt sont à zéro sans rien en route : « Aucun réapprovisionnement en cours ».
+  Le rayon (famille › sous-famille) s'affiche sous le libellé. Pas de date d'arrivée dans l'export.
+- **Ruptures** : « 🚚 N en route » sur chaque ligne ; le mail sépare les articles à zéro avec réappro en cours de ceux
+  sans commande (à commander ou vérifier) ; le CSV a les colonnes en_commande, flottant, en_reception.
+- **Onglet Stocks, rayon par rayon** : deux listes (famille, puis sous-famille) ; sans recherche, le tableau montre
+  tout le rayon (400 lignes max), trié par libellé ; avec une recherche, elle se limite au rayon. Colonne 🚚 (quantité
+  en route). Bouton « Étiquettes du rayon… » : liste à cocher, avec le filtre « Seulement les articles en stock à … ».
+
 ### iPhone : impression et PDF
 - Sur iPhone, ni le téléchargement d'un fichier ni `window.print()` ne marchent de façon fiable (surtout depuis
   l'icône de l'écran d'accueil). Le bouton « 🖨 Imprimer / PDF » prépare le PDF puis propose « Ouvrir » : le menu
