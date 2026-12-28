@@ -155,6 +155,22 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   tout le rayon (400 lignes max), trié par libellé ; avec une recherche, elle se limite au rayon. Colonne 🚚 (quantité
   en route). Bouton « Étiquettes du rayon… » : liste à cocher, avec le filtre « Seulement les articles en stock à … ».
 
+### Photos des articles (ajout du 28/12/2026)
+- Source : le dossier des photos (`\\10.10.101.52\SMRC_photo`, une photo par article nommée par son code, ex. 000026.jpg),
+  choisi depuis l'onglet Articles sur le PC du bureau (carte « Photos des articles »). L'appli fait des vignettes JPEG de 360 px
+  max (qualité 0,7) gardées sur ce PC (base IndexedDB `hibiscan-photos`) ; les fois suivantes, seules les photos nouvelles ou
+  modifiées (taille + date) sont traitées ; une photo illisible n'est pas retentée tant qu'elle ne change pas.
+  Option cochée par défaut : seulement les articles en stock quelque part ou en route.
+- « Préparer le paquet photos » produit `hibiscan-photos-site.zip`, à déposer sur un 2e Worker **hibiscan-photos**
+  (https://hibiscan-photos.fcolnet.workers.dev/) seulement quand les photos changent : la mise à jour quotidienne de la base
+  ne transporte pas les photos. Contenu : `photos.json` (version, paquets et leurs codes), `p/<version>/pN.bin`
+  (paquets de 24 photos max, regroupées par sous-famille : « HBP1 » + longueur + index JSON + JPEG), `_headers`
+  (CORS ouvert, paquets en cache longue durée), `index.html`. Regroupement nécessaire : 20 000 fichiers max par Worker gratuit.
+- Côté équipes : `photos.json` lu au démarrage (gardé pour le hors-ligne), paquets chargés à la demande (vignettes visibles
+  seulement), gardés par le service worker (cache `hibiscan-photos`, cache d'abord). Vignette dans la fiche (scan,
+  Consulter, ruptures), dans le tableau des stocks et dans les listes à cocher ; toucher la photo l'agrandit.
+  Pas de photos dans la version locale (fichier HTML). Les photos ne sont pas protégées par le code d'accès.
+
 ### iPhone : impression et PDF
 - Sur iPhone, ni le téléchargement d'un fichier ni `window.print()` ne marchent de façon fiable (surtout depuis
   l'icône de l'écran d'accueil). Le bouton « 🖨 Imprimer / PDF » prépare le PDF puis propose « Ouvrir » : le menu

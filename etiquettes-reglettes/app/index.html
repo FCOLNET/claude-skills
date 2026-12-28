@@ -173,6 +173,16 @@
   .stockbox .oth { color: #444; }
   .stockbox .swarn { color: #8a6d00; font-size: 12px; margin-top: 4px; }
   .stockbox .inc { color: #17566b; margin-top: 3px; }
+  img.ph { display: block; flex: none; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
+  img.ph.big { width: 76px; height: 76px; margin-right: 10px; }
+  img.ph.sm { width: 40px; height: 40px; border-radius: 6px; }
+  table.stk td.l img.ph.sm { float: left; margin: 0 7px 0 0; }
+  #phModal { align-items: center; }
+  #phModal .phbox { background: #fff; border-radius: 16px; padding: 12px; width: min(92vw, 460px); text-align: center; }
+  #phModal img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+  #phModal .t { font-weight: 700; font-size: 14px; margin-top: 8px; }
+  #photoProg { margin-top: 10px; font-size: 13px; }
+  #photoProg progress { width: 100%; height: 14px; }
   .stockbox .inc.none { color: #8a8a8a; }
   .rayrow { display: flex; gap: 6px; margin-top: 8px; }
   .rayrow select { flex: 1; min-width: 0; font-size: 14px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -422,6 +432,23 @@
         les promos (prix et dates) et les stocks par magasin sont inclus.</p>
     </div>
 
+    <div class="card" id="photoCard">
+      <h2>Photos des articles</h2>
+      <div id="photoStatus" class="muted">Aucune photo.</div>
+      <label class="btn secondary block" style="margin-top:12px">
+        🖼 Choisir le dossier des photos
+        <input type="file" id="phDirInput" webkitdirectory multiple accept="image/*" class="hidden">
+      </label>
+      <label class="stkopt"><input type="checkbox" id="photoOnly" checked> Seulement les articles en stock quelque part ou en route</label>
+      <div id="photoProg" class="hidden"><progress id="photoBar" max="1" value="0"></progress>
+        <div class="row" style="margin-top:4px"><span class="grow" id="photoTxt"></span><button class="btn ghost" id="photoStop">Arrêter</button></div></div>
+      <button class="btn block" id="btnPhotoZip" style="margin-top:12px">📦 Préparer le paquet photos</button>
+      <p class="muted" style="margin-bottom:0">À faire sur le PC du bureau : choisissez le dossier des photos (SMRC_photo, une photo par
+        article, nommée par son code : 000026.jpg). L'appli en fait des vignettes légères, gardées sur ce PC ; les fois suivantes,
+        seules les nouvelles photos sont traitées. Le paquet <b>hibiscan-photos-site.zip</b> se dépose sur le Worker
+        <b>hibiscan-photos</b>, seulement quand les photos changent. Les photos ne sont pas protégées par le code d'accès.</p>
+    </div>
+
     <div class="card hidden" id="mappingCard">
       <h2>Colonnes du fichier</h2>
       <p class="muted" style="margin-top:0">Indiquez quelle colonne contient chaque information.
@@ -541,6 +568,8 @@
     </div>
   </div>
 </div>
+
+<div class="modal hidden" id="phModal"><div class="phbox"><img id="phBig" alt=""><div class="t" id="phLib"></div></div></div>
 
 <div class="modal hidden" id="askModal">
   <div class="sheet-ui">
@@ -1353,7 +1382,7 @@ function openPicker(title, hint, entries, done = null) {
   $("pickList").innerHTML = entries.map((e, i) => {
     const lp = e.price || labelPrice(e.a), dup = inList.has(keyOf(e.a));
     return `<label class="pk" data-i="${i}" data-in="${inStock(e.a) ? 1 : 0}" data-s="${esc(norm(e.a.code + " " + e.a.lib + " " + (e.a.lib2 || "") + " " + (e.a.ref || "") + " " + e.a.ean))}">
-      <input type="checkbox"><div class="grow">${esc(e.a.lib)}${stockTag(e.a)}${dup ? '<span class="tag">déjà dans la liste</span>' : ""}
+      <input type="checkbox">${photoImg(e.a, "sm")}<div class="grow">${esc(e.a.lib)}${stockTag(e.a)}${dup ? '<span class="tag">déjà dans la liste</span>' : ""}
       <small>${esc(e.a.code)}${e.a.ref ? " · réf. " + esc(e.a.ref) : ""}</small></div>
       <div class="pp">${lp.old ? `<s>${fmt(lp.old)}</s>` : ""}${lp.big != null ? fmt(lp.big) : "?"}</div></label>`;
   }).join("");
@@ -1361,7 +1390,7 @@ function openPicker(title, hint, entries, done = null) {
   $("pickStockRow").classList.toggle("hidden", !stockOK());
   $("pickStock").checked = stockOK() && nIn > 0;
   if (stockOK()) $("pickStockTxt").innerHTML = `Seulement les articles en stock à ${esc(siteName(STORE))} (${fmt(nIn)} sur ${fmt(entries.length)})`;
-  pickFilter(); $("pickModal").classList.remove("hidden"); $("pickList").scrollTop = 0;
+  pickFilter(); $("pickModal").classList.remove("hidden"); $("pickList").scrollTop = 0; fillPhotos($("pickList"));
 }
 function pickFilter() {
   const w = norm($("pickFilter").value).split(/\s+/).filter(Boolean), only = stockOK() && $("pickStock").checked;
@@ -1684,7 +1713,7 @@ function showResult(a, state, item) {
   $("lastResult").innerHTML = `
     <div class="card result ${cls}">
       <div class="muted">${head}</div>
-      <div class="row" style="margin-top:6px">
+      <div class="row" style="margin-top:6px;align-items:flex-start">${photoImg(item, "big")}
         <div class="grow"><div class="t">${esc(item.lib.replace("\n", " "))}</div>
           <div class="muted">${item.ean ? "EAN " + esc(item.ean) : "pas d'EAN"}${item.code ? " · code " + esc(item.code) : ""}${item.ref ? " · réf. " + esc(item.ref) : ""}</div>
           ${item.promoOp ? `<div class="muted">🏷 En promo (op. ${esc(item.promoOp)}) jusqu'au ${ymdTxt(item.promoEnd)}</div>` : ""}</div>
@@ -1697,6 +1726,7 @@ function showResult(a, state, item) {
         ${state === "added" || state === "inc" ? `<button class="btn secondary" data-r="undo">↶ Annuler</button>` : ""}
       </div>
     </div>`;
+  fillPhotos($("lastResult"));
   $("lastResult").querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
     if (b.dataset.r === "edit") openEdit(item);
     else if (b.dataset.r === "undo") {
@@ -2668,7 +2698,7 @@ function priceHtml(a) {
 }
 function artHead(a) {
   const pr = a.code ? activePromo(a.code) : null;
-  return `<div class="row" style="margin-top:6px"><div class="grow"><div class="t">${esc(a.lib)} ${esc(a.lib2 || "")}</div>
+  return `<div class="row" style="margin-top:6px;align-items:flex-start">${photoImg(a, "big")}<div class="grow"><div class="t">${esc(a.lib)} ${esc(a.lib2 || "")}</div>
     <div class="muted">${a.ean ? "EAN " + esc(a.ean) : "pas d'EAN"}${a.code ? " · code " + esc(a.code) : ""}${a.ref ? " · réf. " + esc(a.ref) : ""}</div>
     ${(fm => fm ? `<div class="muted">Rayon : ${esc(fm.lf || fm.f)} › ${esc(fm.ls || fm.sf)}</div>` : "")(famOf(a))}
     ${pr ? `<div class="muted">🏷 En promo jusqu'au ${ymdTxt(pr.d1)}</div>` : ""}</div><div>${priceHtml(a)}</div></div>`;
@@ -2681,6 +2711,7 @@ function showInfo(a) {
       <button class="btn secondary grow" data-q="rupt">+ Rupture</button>
       ${CASSE_ON ? `<button class="btn secondary grow" data-q="casse">+ Casse</button>` : ""}</div>
     ${STOCK.meta ? `<button class="btn ghost" data-q="stk" style="margin-top:4px">📦 Voir les stocks de tous les magasins</button>` : ""}</div>`;
+  fillPhotos($("lastResult"));
   $("lastResult").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
     const m = b.dataset.q;
     if (m === "stk") { $("stockQ").value = a.code; showView("stock"); return; }
@@ -2696,6 +2727,7 @@ function showOther(a, r) {
     <div class="muted">${r.dup ? `+1 · quantité ${it.qty}` : "✓ Ajouté " + word}${m === "casse" ? " · motif : <b>" + esc(it.motif) + "</b>" : ""}</div>
     ${artHead(a)}${stockHtml(a)}
     <div class="row" style="margin-top:10px"><button class="btn secondary" data-u="1">↶ Annuler</button></div></div>`;
+  fillPhotos($("lastResult"));
   $("lastResult").querySelector("[data-u]").onclick = () => {
     if (it.qty > 1) it.qty--; else OL[m] = OL[m].filter(x => x !== it);
     saveOL(m); renderModes(); $("lastResult").innerHTML = ""; toast("Dernier bip annulé");
@@ -2854,8 +2886,9 @@ function renderStockView() {
     `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}${withInc ? " · 🚚 = réappro en cours (commande, flottant, réception)" : ""}</div>
     <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}${withInc ? "<th>🚚</th>" : ""}</tr></thead><tbody>` +
     shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a), n = withInc ? incSum(a) : 0;
-      return `<tr><td class="l"><b>${esc(a.lib)}</b><small>${esc(a.code)}${a.ref ? " · " + esc(a.ref) : ""}</small></td>` +
+      return `<tr><td class="l">${photoImg(a, "sm")}<b>${esc(a.lib)}</b><small>${esc(a.code)}${a.ref ? " · " + esc(a.ref) : ""}</small></td>` +
         `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}${withInc ? `<td class="ir">${n ? fmt(n) : ""}</td>` : ""}</tr>`; }).join("") + `</tbody></table></div>`;
+  fillPhotos(box);
   if ($("rayLabels")) $("rayLabels").onclick = () => openPicker(`Rayon ${ray.nom} · ${plural(found.length, "article")}`,
     "Cochez les articles dont il faut imprimer l'étiquette.", found.map(a => ({ a })));
 }
@@ -2865,6 +2898,168 @@ let stockTimer = null;
 $("stockQ").addEventListener("input", () => { clearTimeout(stockTimer); stockTimer = setTimeout(renderStockView, 200); });
 $("stockQ").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(stockTimer); renderStockView(); if (!scanMode) $("stockQ").blur(); else $("stockQ").select(); } });
 $("stockOnly").addEventListener("change", renderStockView);
+
+/* =====================================================================
+   Photos des articles : vignettes regroupées en paquets sur un 2e Worker (hibiscan-photos),
+   pour que la mise à jour quotidienne de la base n'ait pas à les transporter.
+   Paquet = "HBP1" + longueur (uint32) + JSON [[code, début, taille]…] + images JPEG à la suite.
+   ===================================================================== */
+const PHOTO_BASE_DEF = "https://hibiscan-photos.fcolnet.workers.dev/";
+const photoBase = () => LS.get("er_photobase", PHOTO_BASE_DEF);
+const PH_SIDE = 360, PH_Q = 0.7, PH_PACK = 24;
+let PHOTO = null;                                   // { v, date, n, map: Map(code → paquet) }
+const PACKS = new Map();                            // paquet → Promise<Map(code → URL d'image)>
+function photoSet(j) {
+  if (!j || !Array.isArray(j.packs)) { PHOTO = null; return; }
+  const map = new Map();
+  for (const [id, codes] of j.packs) for (const c of String(codes).split(" ")) if (c) map.set(c, id);
+  PHOTO = { v: j.v, date: j.date, n: map.size, map };
+}
+async function photoInit() {
+  if (!/^https?:$/.test(location.protocol)) return;          // version locale : pas de photos
+  let j = null;
+  try { const r = await fetch(photoBase() + "photos.json", { cache: "no-cache" }); if (r.ok) j = await r.json(); } catch {}
+  if (j) { try { await idb.set("photos", j); } catch {} } else { try { j = await idb.get("photos"); } catch {} }
+  photoSet(j); renderPhotoStatus();
+  if (PHOTO && self.caches) caches.open("hibiscan-photos").then(c => c.keys().then(ks => ks.forEach(k => { if (!k.url.includes("/p/" + PHOTO.v + "/")) c.delete(k); }))).catch(() => {});
+}
+const photoHas = a => !!(PHOTO && a && a.code && PHOTO.map.has(pKey(a.code)));
+const photoImg = (a, cls) => photoHas(a) ? `<img class="ph ${cls}" data-ph="${esc(pKey(a.code))}" data-lib="${esc(a.lib || "")}" alt="">` : "";
+function readPack(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  if (String.fromCharCode(...u8.slice(0, 4)) !== "HBP1") throw new Error("paquet photo illisible");
+  const n = dv.getUint32(4, true), idx = JSON.parse(new TextDecoder().decode(u8.slice(8, 8 + n))), base = 8 + n, m = new Map();
+  for (const [c, o, l] of idx) m.set(c, URL.createObjectURL(new Blob([u8.slice(base + o, base + o + l)], { type: "image/jpeg" })));
+  return m;
+}
+function packOf(id) {
+  if (!PACKS.has(id)) PACKS.set(id, fetch(`${photoBase()}p/${PHOTO.v}/${id}.bin`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(readPack).catch(e => { PACKS.delete(id); throw e; }));
+  return PACKS.get(id);
+}
+async function loadPhoto(img) {
+  const c = img.dataset.ph; img.dataset.ph = "";
+  try { const url = (await packOf(PHOTO.map.get(c))).get(c); if (url) { img.src = url; img.dataset.code = c; } else img.remove(); }
+  catch { img.remove(); }
+}
+const phObs = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { phObs.unobserve(e.target); loadPhoto(e.target); } }), { rootMargin: "300px" }) : null;
+function fillPhotos(root) {
+  if (!PHOTO || !root) return;
+  root.querySelectorAll("img.ph[data-ph]:not([data-ph=''])").forEach(img => phObs ? phObs.observe(img) : loadPhoto(img));
+}
+document.addEventListener("click", e => {
+  const img = e.target.closest("img.ph"); if (!img || !img.src) return;
+  e.preventDefault(); e.stopPropagation();
+  $("phBig").src = img.src; $("phLib").textContent = img.dataset.lib || ""; $("phModal").classList.remove("hidden");
+}, true);
+$("phModal").onclick = () => $("phModal").classList.add("hidden");
+
+/* ---------- Côté bureau : vignettes gardées sur ce PC (base « hibiscan-photos ») ---------- */
+const phDb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("hibiscan-photos", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("t"); r.result.createObjectStore("sig"); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = async (store, mode, fn) => { const db = await open(); return new Promise((res, rej) => {
+    const t = db.transaction(store, mode), r = fn(t.objectStore(store)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+  return {
+    put: (c, blob, sig) => open().then(db => new Promise((res, rej) => { const t = db.transaction(["t", "sig"], "readwrite");
+      t.objectStore("t").put(blob, c); t.objectStore("sig").put(sig, c); t.oncomplete = res; t.onerror = () => rej(t.error); })),
+    get: c => run("t", "readonly", s => s.get(c)),
+    keys: () => run("sig", "readonly", s => s.getAllKeys()),
+    sigs: async () => { const db = await open(); return new Promise((res, rej) => { const m = new Map(), t = db.transaction("sig", "readonly");
+      t.objectStore("sig").openCursor().onsuccess = e => { const cu = e.target.result; if (cu) { m.set(cu.key, cu.value); cu.continue(); } };
+      t.oncomplete = () => res(m); t.onerror = () => rej(t.error); }); },
+  };
+})();
+let PH_LOCAL = null;                                 // nombre de vignettes sur ce PC
+async function renderPhotoStatus() {
+  const el = $("photoStatus"); if (!el) return;
+  if (PH_LOCAL == null) { try { PH_LOCAL = (await phDb.keys()).length; } catch { PH_LOCAL = 0; } }
+  el.innerHTML = (PHOTO ? `En ligne : <b>${fmt(PHOTO.n)} photos</b>${PHOTO.date ? " (paquet du " + new Date(PHOTO.date).toLocaleDateString("fr-FR") + ")" : ""}`
+    : "Aucune photo en ligne.") + (PH_LOCAL ? `<br>Sur ce PC : ${fmt(PH_LOCAL)} vignettes prêtes.` : "");
+}
+const phWanted = () => {          // articles gardés : connus de la base, et (option) en stock quelque part ou en route
+  const only = $("photoOnly").checked, keep = new Set();
+  for (const a of ARTICLES) {
+    if (!a.code) continue;
+    const k = pKey(a.code);
+    if (only && STOCK.meta) { const s = STOCK.by.get(k); if (!(s && s.some(v => v > 0)) && !incOf(a)) continue; }
+    keep.add(k);
+  }
+  return keep;
+};
+async function makeThumb(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, PH_SIDE / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
+  return cv.convertToBlob ? cv.convertToBlob({ type: "image/jpeg", quality: PH_Q }) : new Promise(r => cv.toBlob(r, "image/jpeg", PH_Q));
+}
+let phStop = false;
+$("photoStop").onclick = () => { phStop = true; };
+$("phDirInput").addEventListener("change", async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!ARTICLES.length) { toast("Chargez d'abord le fichier articles superviseur"); return; }
+  const keep = phWanted(), sigs = await phDb.sigs().catch(() => new Map()), badSig = LS.get("er_phbad", {}), todo = [];
+  let skipped = 0, same = 0, oldBad = 0;
+  for (const f of files) {
+    const m = f.name.match(/^(.+)\.(jpe?g|png|webp|gif|bmp)$/i); if (!m) continue;
+    const k = pKey(m[1]); if (!keep.has(k)) { skipped++; continue; }
+    const sig = f.size + "-" + f.lastModified; if (sigs.get(k) === sig) { same++; continue; }
+    if (badSig[k] === sig) { oldBad++; continue; }               // déjà essayée, illisible, inchangée
+    todo.push([k, f, sig]);
+  }
+  if (!todo.length) { toast(`Rien de nouveau : ${fmt(same)} photos déjà prêtes${oldBad ? ", " + plural(oldBad, "illisible") : ""}${skipped ? ", " + fmt(skipped) + " hors articles retenus" : ""}`, 5000); return; }
+  phStop = false; $("photoProg").classList.remove("hidden"); $("phDirInput").disabled = true; $("btnPhotoZip").disabled = true;
+  let done = 0, bad = 0, bytes = 0, i = 0;
+  const t0 = Date.now(), show = () => {
+    $("photoBar").value = done / todo.length;
+    const left = done ? Math.round((Date.now() - t0) / done * (todo.length - done) / 60000) : null;
+    $("photoTxt").textContent = `${fmt(done)} / ${fmt(todo.length)} vignettes${bad ? ` · ${fmt(bad)} illisibles` : ""}${left != null ? ` · encore ~${left} min` : ""}`;
+  };
+  const worker = async () => { while (!phStop && i < todo.length) { const [k, f, sig] = todo[i++];
+    try { const b = await makeThumb(f); await phDb.put(k, b, sig); bytes += b.size; delete badSig[k]; } catch { bad++; badSig[k] = sig; }
+    done++; if (done % 20 === 0 || done === todo.length) show(); } };
+  show(); await Promise.all([worker(), worker(), worker(), worker()]);
+  $("photoProg").classList.add("hidden"); $("phDirInput").disabled = false; $("btnPhotoZip").disabled = false;
+  LS.set("er_phbad", badSig); PH_LOCAL = null; await renderPhotoStatus();
+  toast(`${fmt(done - bad)} vignettes faites (${fmt(Math.round(bytes / Math.max(1, done - bad) / 1024))} Ko en moyenne)${bad ? ` · ${fmt(bad)} illisibles` : ""}${phStop ? " · arrêté" : ""}`, 6000);
+});
+$("btnPhotoZip").onclick = async () => {
+  const keep = phWanted(), have = (await phDb.keys().catch(() => [])).filter(k => keep.has(k));
+  if (!have.length) { toast("Aucune vignette sur ce PC : choisissez d'abord le dossier des photos", 4500); return; }
+  $("btnPhotoZip").disabled = true; $("photoProg").classList.remove("hidden"); $("photoStop").classList.add("hidden");
+  try {
+    const groups = new Map();                       // par sous-famille (rayon), en paquets de 24 au plus
+    for (const k of have.sort()) { const sf = STOCK.fam.get(k) || "_"; if (!groups.has(sf)) groups.set(sf, []); groups.get(sf).push(k); }
+    const packs = [];
+    for (const ks of groups.values()) for (let i = 0; i < ks.length; i += PH_PACK) packs.push(ks.slice(i, i + PH_PACK));
+    const v = Date.now().toString(36), enc = new TextEncoder(), files = [], index = [];
+    for (let p = 0; p < packs.length; p++) {
+      const imgs = [], idx = []; let off = 0;
+      for (const k of packs[p]) { const b = await phDb.get(k); if (!b) continue; const u = new Uint8Array(await b.arrayBuffer()); idx.push([k, off, u.length]); imgs.push(u); off += u.length; }
+      if (!idx.length) continue;
+      const head = enc.encode(JSON.stringify(idx)), out = new Uint8Array(8 + head.length + off);
+      out.set(enc.encode("HBP1"), 0); new DataView(out.buffer).setUint32(4, head.length, true); out.set(head, 8);
+      let o = 8 + head.length; for (const u of imgs) { out.set(u, o); o += u.length; }
+      const id = "p" + p; files.push({ name: `p/${v}/${id}.bin`, data: out }); index.push([id, idx.map(x => x[0]).join(" ")]);
+      if (p % 10 === 0) { $("photoBar").value = p / packs.length; $("photoTxt").textContent = `Paquets : ${p} / ${packs.length}`; await new Promise(r => setTimeout(r)); }
+    }
+    const n = index.reduce((s, x) => s + x[1].split(" ").length, 0);
+    files.unshift(
+      { name: "photos.json", data: enc.encode(JSON.stringify({ v, date: Date.now(), n, packs: index })) },
+      { name: "_headers", data: enc.encode("/*\n  Access-Control-Allow-Origin: *\n/p/*\n  Cache-Control: public, max-age=31536000, immutable\n/photos.json\n  Cache-Control: no-cache\n") },
+      { name: "index.html", data: enc.encode(`<!DOCTYPE html><meta charset="utf-8"><title>Photos Hibiscan</title><p>Photos Hibiscan : ${n} articles.</p>`) });
+    const zip = makeZip(files);
+    if (await saveFile("hibiscan-photos-site.zip", zip))
+      toast(`Paquet photos prêt : ${fmt(n)} photos, ${fmt(Math.round(zip.size / 1048576))} Mo · à déposer sur le Worker hibiscan-photos`, 6000);
+  } catch (e) { toast("Paquet photos impossible : " + e.message, 5000); }
+  finally { $("btnPhotoZip").disabled = false; $("photoProg").classList.add("hidden"); $("photoStop").classList.remove("hidden"); }
+};
 
 function showView(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
@@ -2879,12 +3074,13 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show
 
 (async () => {
   renderBadge();
-  if (!/^https?:$/.test(location.protocol)) $("shareCard").classList.add("hidden");   // version locale : diffusion depuis le site seulement
+  if (!/^https?:$/.test(location.protocol)) { $("shareCard").classList.add("hidden"); $("photoCard").classList.add("hidden"); }   // version locale : diffusion depuis le site seulement
   $("shareCode").value = LS.get("er_code", "");
   if (LS.get("er_scanmode", false)) setScanMode(true);
   renderModes(); renderStockStatus();
   const meta = await loadArticles();
   renderStockStatus(); renderBadge();
+  photoInit();
   if (!meta) showView("data");
   if (!FRAMED && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
