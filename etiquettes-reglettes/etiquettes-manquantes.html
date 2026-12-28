@@ -444,7 +444,9 @@
       <button class="btn block" id="btnPhotoZip" style="margin-top:12px">📦 Préparer le paquet photos</button>
       <p class="muted" style="margin-bottom:0">À faire sur le PC du bureau : choisissez le dossier des photos (SMRC_photo, une photo par
         article, nommée par son code : 000026.jpg). L'appli en fait des vignettes légères, gardées sur ce PC ; les fois suivantes,
-        seules les nouvelles photos sont traitées. Le paquet <b>hibiscan-photos-site.zip</b> se dépose sur le Worker
+        seules les nouvelles photos sont traitées. <b>Avec des dizaines de milliers de fichiers, le navigateur met plusieurs minutes
+        à lister le dossier avant que la barre n'apparaisse</b> (Chrome demande aussi de confirmer) ; c'est plus rapide si le dossier
+        est d'abord copié sur le PC. On peut arrêter et relancer : les vignettes faites sont gardées. Le paquet <b>hibiscan-photos-site.zip</b> se dépose sur le Worker
         <b>hibiscan-photos</b>, seulement quand les photos changent. Les photos ne sont pas protégées par le code d'accès.</p>
     </div>
 
@@ -3377,7 +3379,8 @@ async function renderPhotoStatus() {
   const el = $("photoStatus"); if (!el) return;
   if (PH_LOCAL == null) { try { PH_LOCAL = (await phDb.keys()).length; } catch { PH_LOCAL = 0; } }
   el.innerHTML = (PHOTO ? `En ligne : <b>${fmt(PHOTO.n)} photos</b>${PHOTO.date ? " (paquet du " + new Date(PHOTO.date).toLocaleDateString("fr-FR") + ")" : ""}`
-    : "Aucune photo en ligne.") + (PH_LOCAL ? `<br>Sur ce PC : ${fmt(PH_LOCAL)} vignettes prêtes.` : "");
+    : "Aucune photo en ligne.") + (PH_LOCAL ? `<br>Sur ce PC : ${fmt(PH_LOCAL)} vignettes prêtes.` : "") +
+    (LS.get("er_phlast", "") ? `<br><small>Dernier passage : ${esc(LS.get("er_phlast", ""))}</small>` : "");
 }
 const phWanted = () => {          // articles gardés : connus de la base, et (option) en stock quelque part ou en route
   const only = $("photoOnly").checked, keep = new Set();
@@ -3398,33 +3401,65 @@ async function makeThumb(file) {
 }
 let phStop = false;
 $("photoStop").onclick = () => { phStop = true; };
+// Nom de fichier → code article : « 000026.jpg » (photo principale), ou une variante « 000026_1.jpg », « 000026-2.jpg »,
+// « 000026 (3).jpg » si l'article n'a pas de photo à son nom exact. Une seule photo gardée par article.
+function phCandidate(name, keep) {
+  const m = name.match(/^(.+)\.(jpe?g|png|webp|gif|bmp)$/i); if (!m) return null;
+  const base = m[1].trim(), k = pKey(base);
+  if (keep.has(k)) return { k, rank: 0 };
+  const l = base.match(/^([A-Za-z0-9]+?)[ _\-.(]/);
+  return l && keep.has(pKey(l[1])) ? { k: pKey(l[1]), rank: 1 } : { k: null };
+}
+let phBusy = false;
+window.addEventListener("beforeunload", e => { if (phBusy) { e.preventDefault(); e.returnValue = ""; } });
 $("phDirInput").addEventListener("change", async e => {
   const files = [...e.target.files]; e.target.value = "";
   if (!ARTICLES.length) { toast("Chargez d'abord le fichier articles superviseur"); return; }
-  const keep = phWanted(), sigs = await phDb.sigs().catch(() => new Map()), badSig = LS.get("er_phbad", {}), todo = [];
-  let skipped = 0, same = 0, oldBad = 0;
+  $("photoProg").classList.remove("hidden"); $("photoBar").removeAttribute("value");
+  $("photoTxt").textContent = `Tri de ${fmt(files.length)} fichiers…`; await new Promise(r => setTimeout(r, 50));
+  const keep = phWanted(), sigs = await phDb.sigs().catch(() => new Map()), badSig = LS.get("er_phbad", {}), best = new Map();
+  let notImg = 0, outside = 0, cand = 0;
   for (const f of files) {
-    const m = f.name.match(/^(.+)\.(jpe?g|png|webp|gif|bmp)$/i); if (!m) continue;
-    const k = pKey(m[1]); if (!keep.has(k)) { skipped++; continue; }
-    const sig = f.size + "-" + f.lastModified; if (sigs.get(k) === sig) { same++; continue; }
+    const c = phCandidate(f.name, keep);
+    if (!c) { notImg++; continue; }
+    if (!c.k) { outside++; continue; }
+    cand++; const o = best.get(c.k);                       // photo à son nom exact d'abord, sinon la 1re variante par ordre de nom
+    if (!o || c.rank < o.rank || (c.rank === o.rank && f.name.localeCompare(o.f.name, "fr", { numeric: true }) < 0)) best.set(c.k, { f, rank: c.rank });
+  }
+  let same = 0, oldBad = 0; const todo = [];
+  for (const [k, { f }] of [...best].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+    const sig = f.size + "-" + f.lastModified;
+    if (sigs.get(k) === sig) { same++; continue; }
     if (badSig[k] === sig) { oldBad++; continue; }               // déjà essayée, illisible, inchangée
     todo.push([k, f, sig]);
   }
-  if (!todo.length) { toast(`Rien de nouveau : ${fmt(same)} photos déjà prêtes${oldBad ? ", " + plural(oldBad, "illisible") : ""}${skipped ? ", " + fmt(skipped) + " hors articles retenus" : ""}`, 5000); return; }
-  phStop = false; $("photoProg").classList.remove("hidden"); $("phDirInput").disabled = true; $("btnPhotoZip").disabled = true;
-  let done = 0, bad = 0, bytes = 0, i = 0;
-  const t0 = Date.now(), show = () => {
+  const tri = `${fmt(files.length)} fichiers : ${fmt(best.size)} articles avec photo` +
+    `${cand > best.size ? ` · ${fmt(cand - best.size)} photos supplémentaires du même article écartées` : ""}` +
+    `${outside ? ` · ${fmt(outside)} photos d'articles absents de la base ou non retenus` : ""}${notImg ? ` · ${plural(notImg, "fichier")} autre qu'une image` : ""}`;
+  if (!todo.length) {
+    $("photoProg").classList.add("hidden"); LS.set("er_phlast", `${tri}. Rien de nouveau : ${fmt(same)} vignettes déjà prêtes${oldBad ? ", " + plural(oldBad, "illisible") : ""}.`);
+    await renderPhotoStatus(); toast("Rien de nouveau : toutes les vignettes sont prêtes", 4000); return;
+  }
+  phStop = false; phBusy = true; $("phDirInput").disabled = true; $("btnPhotoZip").disabled = true;
+  let lock = null; try { lock = await navigator.wakeLock.request("screen"); } catch {}   // l'écran ne se met pas en veille
+  let done = 0, bad = 0, bytes = 0, i = 0, last = 0;
+  const t0 = Date.now(), show = force => {
+    if (!force && Date.now() - last < 800) return; last = Date.now();
     $("photoBar").value = done / todo.length;
-    const left = done ? Math.round((Date.now() - t0) / done * (todo.length - done) / 60000) : null;
-    $("photoTxt").textContent = `${fmt(done)} / ${fmt(todo.length)} vignettes${bad ? ` · ${fmt(bad)} illisibles` : ""}${left != null ? ` · encore ~${left} min` : ""}`;
+    const rate = done / Math.max(1, (Date.now() - t0) / 60000), left = done > 10 ? Math.ceil((todo.length - done) / rate) : null;
+    $("photoTxt").textContent = `${fmt(done)} / ${fmt(todo.length)} nouvelles vignettes (${fmt(same)} déjà prêtes)${bad ? ` · ${fmt(bad)} illisibles` : ""}` +
+      (left != null ? ` · ${fmt(Math.round(rate))} par minute · encore ~${left < 60 ? left + " min" : Math.floor(left / 60) + " h " + (left % 60) + " min"}` : "");
   };
   const worker = async () => { while (!phStop && i < todo.length) { const [k, f, sig] = todo[i++];
     try { const b = await makeThumb(f); await phDb.put(k, b, sig); bytes += b.size; delete badSig[k]; } catch { bad++; badSig[k] = sig; }
-    done++; if (done % 20 === 0 || done === todo.length) show(); } };
-  show(); await Promise.all([worker(), worker(), worker(), worker()]);
+    done++; show(); if (done % 200 === 0) LS.set("er_phbad", badSig); } };
+  show(true); await Promise.all([worker(), worker(), worker(), worker()]);
+  phBusy = false; if (lock) lock.release().catch(() => {});
   $("photoProg").classList.add("hidden"); $("phDirInput").disabled = false; $("btnPhotoZip").disabled = false;
-  LS.set("er_phbad", badSig); PH_LOCAL = null; await renderPhotoStatus();
-  toast(`${fmt(done - bad)} vignettes faites (${fmt(Math.round(bytes / Math.max(1, done - bad) / 1024))} Ko en moyenne)${bad ? ` · ${fmt(bad)} illisibles` : ""}${phStop ? " · arrêté" : ""}`, 6000);
+  LS.set("er_phbad", badSig); PH_LOCAL = null;
+  const fin = `${fmt(done - bad)} vignettes faites (${fmt(Math.round(bytes / Math.max(1, done - bad) / 1024))} Ko en moyenne)${bad ? `, ${fmt(bad)} illisibles` : ""}` +
+    (phStop ? ` · arrêté : relancez avec le même dossier pour continuer (${fmt(todo.length - done)} restantes)` : "");
+  LS.set("er_phlast", `${tri}. ${fin}.`); await renderPhotoStatus(); toast(fin, 6000);
 });
 $("btnPhotoZip").onclick = async () => {
   const keep = phWanted(), have = (await phDb.keys().catch(() => [])).filter(k => keep.has(k));

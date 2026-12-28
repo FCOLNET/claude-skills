@@ -161,6 +161,10 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   max (qualité 0,7) gardées sur ce PC (base IndexedDB `hibiscan-photos`) ; les fois suivantes, seules les photos nouvelles ou
   modifiées (taille + date) sont traitées ; une photo illisible n'est pas retentée tant qu'elle ne change pas.
   Option cochée par défaut : seulement les articles en stock quelque part ou en route.
+  Une seule photo par article : celle à son nom exact, sinon la 1re variante (`000026_1.jpg`, `000026-2.jpg`, `000026 (3).jpg`).
+  Le dossier réel compte environ 84 000 fichiers : le navigateur met plusieurs minutes à le lister avant que l'appli ne reçoive
+  les fichiers ; ensuite barre de progression (cadence, temps restant), écran maintenu allumé, avertissement si l'on ferme
+  l'onglet, bouton Arrêter ; relancer avec le même dossier reprend où l'on en était. Résumé du dernier passage dans la carte.
 - « Préparer le paquet photos » produit `hibiscan-photos-site.zip`, à déposer sur un 2e Worker **hibiscan-photos**
   (https://hibiscan-photos.fcolnet.workers.dev/) seulement quand les photos changent : la mise à jour quotidienne de la base
   ne transporte pas les photos. Contenu : `photos.json` (version, paquets et leurs codes), `p/<version>/pN.bin`
