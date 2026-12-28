@@ -146,14 +146,18 @@ logo, libellé et « XPF » ensuite rentrés de 1 à 2,5 mm pour la marge de sé
   `en_recept` (en réception à l'entrepôt), `famille` / `libfam`, `sfamille` / `libsfam`. Diffusés dans la base chiffrée
   (`stock.inc` = articles avec une quantité en route, `stock.fams` = sous-familles et leurs codes articles).
   Une base plus ancienne sans ces colonnes : rien ne s'affiche.
-- **Consulter / scan** : ligne « 🚚 Réappro en cours : en réception … · flottant (en mer) … · en commande … » ;
+- **Consulter / scan** : « 🚚 Réappro en cours : » puis une ligne par état (en réception (à l'entrepôt), flottant (en mer), en commande (chez le fournisseur)) ;
   si le magasin et l'entrepôt sont à zéro sans rien en route : « Aucun réapprovisionnement en cours ».
   Le rayon (famille › sous-famille) s'affiche sous le libellé. Pas de date d'arrivée dans l'export.
-- **Ruptures** : « 🚚 N en route » sur chaque ligne ; le mail sépare les articles à zéro avec réappro en cours de ceux
+- **Ruptures** : chaque état sur la ligne ; le mail classe les articles à zéro par état, puis ceux
   sans commande (à commander ou vérifier) ; le CSV a les colonnes en_commande, flottant, en_reception.
 - **Onglet Stocks, rayon par rayon** : deux listes (famille, puis sous-famille) ; sans recherche, le tableau montre
-  tout le rayon (400 lignes max), trié par libellé ; avec une recherche, elle se limite au rayon. Colonne 🚚 (quantité
-  en route). Bouton « Étiquettes du rayon… » : liste à cocher, avec le filtre « Seulement les articles en stock à … ».
+  tout le rayon (400 lignes max), trié par libellé ; avec une recherche, elle se limite au rayon. Colonnes Réception,
+  Flottant, Commande. Bouton « Étiquettes du rayon… » : liste à cocher, avec le filtre « Seulement les articles en stock à … ».
+- Les 3 états du réappro restent toujours séparés (jamais additionnés à l'écran) : **en réception** = à l'entrepôt,
+  **flottant** = en mer, **en commande** = commandé chez le fournisseur. Fiche : une ligne par état ; ruptures : « 🚚 flottant 50 · en commande 72 » ;
+  tableau des stocks : 3 colonnes Réception / Flottant / Commande ; mail des ruptures : une rubrique par état le plus avancé
+  (en réception, puis flottant, puis en commande), puis « aucune commande en cours » ; CSV : 3 colonnes.
 
 ### Photos des articles (ajout du 28/12/2026)
 - Source : le dossier des photos (`\\10.10.101.52\SMRC_photo`, une photo par article nommée par son code, ex. 000026.jpg),

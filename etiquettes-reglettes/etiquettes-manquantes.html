@@ -183,6 +183,8 @@
   #photoProg { margin-top: 10px; font-size: 13px; }
   #photoProg progress { width: 100%; height: 14px; }
   .stockbox .inc.none { color: #8a8a8a; }
+  .stockbox .incl { margin: 1px 0 0; padding-left: 22px; }
+  .stockbox .incl span { color: #6b8790; font-size: 92%; }
   .rayrow { display: flex; gap: 6px; margin-top: 8px; }
   .rayrow select { flex: 1; min-width: 0; font-size: 14px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   table.stk td.ir { color: #17566b; font-weight: 600; }
@@ -3006,16 +3008,16 @@ $("siteNames").addEventListener("change", e => {
 const stockOf = a => (a && a.code && STOCK.by.get(pKey(a.code))) || (STOCK.meta ? SITE_DEF.map(() => 0) : null);
 const incOf = a => (a && a.code && STOCK.inc && STOCK.inc.get(pKey(a.code))) || null;      // [en commande, flottant, en réception]
 const incSum = a => { const v = incOf(a); return v ? v[0] + v[1] + v[2] : 0; };
+// Les 3 états du réappro, du plus proche au plus lointain : index dans incOf(), nom court, explication
+const INC_ST = [[2, "en réception", "à l'entrepôt", "Réception"], [1, "flottant", "en mer", "Flottant"], [0, "en commande", "chez le fournisseur", "Commande"]];
+const incParts = (a, html) => { const v = incOf(a); return v ? INC_ST.filter(([i]) => v[i]).map(([i, n]) => `${n} ${html ? "<b>" + fmt(v[i]) + "</b>" : fmt(v[i])}`) : []; };
 const famOf = a => { const sf = a && a.code && STOCK.fam.get(pKey(a.code)); return sf ? { sf, ...STOCK.fams.get(sf) } : null; };
 function incHtml(a) {
   if (!STOCK.inc) return "";                                      // base sans ces colonnes : on ne dit rien
   const v = incOf(a);
   if (!v) { const s = stockOf(a) || []; return (STORE ? (s[STORE] || 0) <= 0 : true) && (s[0] || 0) <= 0 ? `<div class="inc none">🚚 Aucun réapprovisionnement en cours</div>` : ""; }
-  const parts = [];
-  if (v[2]) parts.push(`en réception à l'entrepôt <b>${fmt(v[2])}</b>`);
-  if (v[1]) parts.push(`flottant (en mer) <b>${fmt(v[1])}</b>`);
-  if (v[0]) parts.push(`en commande <b>${fmt(v[0])}</b>`);
-  return `<div class="inc">🚚 Réappro en cours : ${parts.join(" · ")}</div>`;
+  return `<div class="inc">🚚 Réappro en cours :<ul class="incl">${INC_ST.filter(([i]) => v[i]).map(([i, n, x]) =>
+    `<li><b>${fmt(v[i])}</b> ${n} <span>(${x})</span></li>`).join("")}</ul></div>`;
 }
 const stockOK = () => !!(STORE && STOCK.meta);                       // magasin choisi et stocks chargés
 const myStock = a => (stockOK() ? ((stockOf(a) || [])[STORE] || 0) : null);
@@ -3138,7 +3140,7 @@ function showOther(a, r) {
 /* ---------- Listes ruptures / casse : affichage, envoi par mail ---------- */
 function renderOther(m) {
   const L = OL[m];
-  const st = a => { const s = stockOf(a); return (s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE] || 0))}` : "") + (incSum(a) ? ` · 🚚 ${fmt(incSum(a))} en route` : ""); };
+  const st = a => { const s = stockOf(a); return (s && STORE ? ` · stock ${fmt(Math.max(0, s[STORE] || 0))}` : "") + (incSum(a) ? ` · 🚚 ${incParts(a, true).join(" · ")}` : ""); };
   $("otherCard").innerHTML = L.length ? L.map(x => `
     <div class="item" data-oid="${x.id}">
       <div class="info"><div class="lib">${esc(x.lib)}</div>
@@ -3203,9 +3205,11 @@ function mailReport(m) {
       lines.push(`Stock théorique au ${dateTxt(STOCK.meta.date)} (il a pu bouger depuis).`, "");
       const res = L.filter(x => st(x) > 0), zero = L.filter(x => !(st(x) > 0));
       if (res.length) { lines.push(`EN STOCK THÉORIQUE (${res.length}) – à remonter de la réserve :`); res.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · stock ${st(x)}`)); lines.push(""); }
-      const incTxt = x => { const v = incOf(x); return [v[2] && `en réception ${v[2]}`, v[1] && `flottant ${v[1]}`, v[0] && `en commande ${v[0]}`].filter(Boolean).join(", "); };
-      const coming = STOCK.inc ? zero.filter(x => incOf(x)) : [], none = zero.filter(x => !coming.includes(x));
-      if (coming.length) { lines.push(`STOCK À ZÉRO, RÉAPPRO EN COURS (${coming.length}) :`); coming.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · ${incTxt(x)}`)); lines.push(""); }
+      const step = x => { const v = incOf(x); return v ? INC_ST.findIndex(([i]) => v[i]) : -1; };   // état le plus avancé
+      const TITRES = ["EN RÉCEPTION À L'ENTREPÔT", "FLOTTANT (EN MER)", "EN COMMANDE CHEZ LE FOURNISSEUR"];
+      TITRES.forEach((t, k) => { const g = STOCK.inc ? zero.filter(x => step(x) === k) : []; if (!g.length) return;
+        lines.push(`STOCK À ZÉRO, ${t} (${g.length}) :`); g.forEach(x => lines.push(`${line(x)} · qté ${x.qty} · ${incParts(x).join(", ")}`)); lines.push(""); });
+      const none = zero.filter(x => !(STOCK.inc && step(x) >= 0));
       if (none.length) { lines.push(`STOCK À ZÉRO${STOCK.inc ? ", AUCUNE COMMANDE EN COURS" : ""} (${none.length}) – à commander ou vérifier :`); none.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
     } else { lines.push(""); L.forEach(x => lines.push(`${line(x)} · qté ${x.qty}`)); lines.push(""); }
   } else {
@@ -3282,11 +3286,11 @@ function renderStockView() {
   const where = `${q ? `« ${esc(q)} »` : ""}${q && ray ? " dans " : ""}${ray ? "le rayon " + esc(ray.nom) : ""}`;
   box.innerHTML = !shown.length ? `<div class="stkinfo">Aucun article${only && total ? " en stock" : ""} pour ${where}${only && total ? ` (${plural(total, "article")} sans stock : décochez l'option)` : ""}.</div>` :
     (ray ? `<div class="raybar"><div class="grow muted" style="font-size:12.5px"><b>${esc(ray.nom)}</b></div><button class="btn secondary" id="rayLabels" style="padding:6px 10px;font-size:13px">🏷 Étiquettes du rayon…</button></div>` : "") +
-    `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}${withInc ? " · 🚚 = réappro en cours (commande, flottant, réception)" : ""}</div>
-    <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}${withInc ? "<th>🚚</th>" : ""}</tr></thead><tbody>` +
-    shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a), n = withInc ? incSum(a) : 0;
+    `<div class="stkinfo">${plural(found.length, "article")}${found.length > MAX ? ` · ${MAX} premiers affichés, précisez la recherche` : ""}${STORE ? ` · votre magasin en jaune, faites glisser pour les autres` : ""}${withInc ? " · 🚚 réappro : réception = à l'entrepôt, flottant = en mer, commande = chez le fournisseur" : ""}</div>
+    <div class="stkwrap"><table class="stk"><thead><tr><th class="l">Article</th><th>Prix</th>${cols.map(i => `<th class="${i === STORE ? "me" : ""}">${esc(shortSite(i))}</th>`).join("")}${withInc ? INC_ST.map(([, , , h]) => `<th class="ir">${h}</th>`).join("") : ""}</tr></thead><tbody>` +
+    shown.map(a => { const s = STOCK.by.get(pKey(a.code)), lp = labelPrice(a), iv = withInc ? incOf(a) : null;
       return `<tr><td class="l">${photoImg(a, "sm")}<b>${esc(a.lib)}</b><small>${esc(a.code)}${a.ref ? " · " + esc(a.ref) : ""}</small></td>` +
-        `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}${withInc ? `<td class="ir">${n ? fmt(n) : ""}</td>` : ""}</tr>`; }).join("") + `</tbody></table></div>`;
+        `<td class="pv">${lp.big != null ? fmt(lp.big) : ""}</td>${cols.map(i => cell(s, i)).join("")}${withInc ? INC_ST.map(([i]) => `<td class="ir">${iv && iv[i] ? fmt(iv[i]) : ""}</td>`).join("") : ""}</tr>`; }).join("") + `</tbody></table></div>`;
   fillPhotos(box);
   if ($("rayLabels")) $("rayLabels").onclick = () => openPicker(`Rayon ${ray.nom} · ${plural(found.length, "article")}`,
     "Cochez les articles dont il faut imprimer l'étiquette.", found.map(a => ({ a })));
